@@ -24,10 +24,7 @@ public sealed class DeviceCustomization
     /// <summary>充电中的数字颜色。</summary>
     public string? ColorCharging { get; set; }
 
-    /// <summary>
-    /// 自定义图标图片的文件名（存在 AppPaths.RootDir\icons 下，只记文件名）。
-    /// 设了就盖掉 <see cref="IconKind"/> 的内置图标，列表 / 小组件 / 贴片三处一起生效。
-    /// </summary>
+    /// <summary>自定义图标图片的文件名（存在 AppPaths.RootDir\icons），设了就盖掉内置图标。</summary>
     public string? IconImage { get; set; }
 
     public bool HasColor =>
@@ -35,10 +32,7 @@ public sealed class DeviceCustomization
 
     public bool IsEmpty => Name == null && IconKind == null && !HasColor && IconImage == null;
 
-    /// <summary>
-    /// 当前状态该用哪一档颜色（返回十六进制串，null 表示没有覆盖）。
-    /// 没单独设的档位回落到 <see cref="ColorNormal"/>，所以只设一个颜色就能管住整台设备。
-    /// </summary>
+    /// <summary>当前状态该用哪一档颜色（十六进制串，null 表示没覆盖）；没设的档位回落到 <see cref="ColorNormal"/>。</summary>
     public string? ColorFor(int? percent, bool charging)
     {
         string? specific = charging ? ColorCharging

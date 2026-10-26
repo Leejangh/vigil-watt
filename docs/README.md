@@ -6,6 +6,7 @@
 
 - [handoff.md](project/handoff.md)：当前状态、设备验证情况和待办；新会话先读。
 - [architecture.md](project/architecture.md)：模块职责、关键设计和数据存储。
+- [capture.md](project/capture.md)：设备诊断（USB/HID 采集）的流程、能力边界、包格式与验证记录。
 - [code-flow.md](project/code-flow.md)：启动、设备发现、轮询和 UI 更新流程。
 - [experience.md](project/experience.md)：项目经验与后续规划；不维护待办。
 - [changelog.md](project/changelog.md)：按日期记录重要改动及原因。
@@ -25,10 +26,20 @@
 
 - [sources.md](hardware/sources.md)：协议、功能方案的依据、外部参考和验证范围；追溯来源先看这里。
 - [protocols.md](hardware/protocols.md)：设备协议帧、已验证行为和已证伪路径。
-- [asus-rog.md](hardware/asus-rog.md)：华硕 ROG 无线耳机的 0xCC 帧、电量/充电命令与认领判据。
+- [asus-rog.md](hardware/asus-rog.md)：Scope II 96 / Omni 配对身份与电量。
+- [asus-headset.md](hardware/asus-headset.md)：ROG DELTA II 耳机的 `0xCC` 电量与充电位命令。
+- [keychron.md](hardware/keychron.md)：Ultra-Link 8K 无 2.4G 电量通道的证伪过程与厂商反馈。
+- [razer-headset.md](hardware/razer-headset.md)：BlackShark V2 Pro 2023 的 PA 协议与会话释放。
+- [razer-kraken.md](hardware/razer-kraken.md)：Kraken V4 接收器的 64 字节 `0x02` 协议，电量与充电两条命令按轮交替。
+- [razer-viper-se.md](hardware/razer-viper-se.md)：Viper V3 Pro SE 无线电量、Windows Feature 接口与验证范围。
 - [dualsense.md](hardware/dualsense.md)：DualSense 蓝牙电量的帧、CRC 和未复测边界。
+- [haute42.md](hardware/haute42.md)：Haute42 Adapter 4DS——借 DualSense 号段的适配器，靠固件串认领、按芯片 ID 当设备身份。
 - [ganss.md](hardware/ganss.md)：GANSS GS3104T-Pro 的查询帧、认领判据风险与验证清单。
+- [akg.md](hardware/akg.md)：AKG N9 Hybrid 接收器查询、控制输入读取和验证边界。
 - [mchose-v9-pro.md](hardware/mchose-v9-pro.md)：MCHOSE V9 Pro 耳机的查询帧与未复测边界。
+- [mchose-x9.md](hardware/mchose-x9.md)：X9 耳机（`3837:6045`）的 64 字节查询帧，与键鼠同号段的分流要点。
+- [vgn.md](hardware/vgn.md)：VGN 蜻蜓 F1 V5（kc2 配置帧）与 F2 大师+（y2 查询），含插线双接口按序列号去重。
+- [lingbao.md](hardware/lingbao.md)：凌豹 M5PRO Max 的官方驱动同款 `F7` 查询，与 K98 的 Compx `0x13` 会话及型号码分流。
 - [safety.md](hardware/safety.md)：硬件写入规则与事故复盘；任何写入改动前必读。
 - [debugging.md](hardware/debugging.md)：官方软件抓包、HID 观测和协议验证步骤。
 
@@ -46,9 +57,11 @@
 | 设备读不到电量、读数异常、dongle 无响应或离线误判 | [hardware/protocols.md](hardware/protocols.md) · [hardware/debugging.md](hardware/debugging.md) |
 | 蓝牙设备未出现、类型识别错误或电量为空 | [project/code-flow.md](project/code-flow.md) · [dev/runtime-pitfalls.md](dev/runtime-pitfalls.md) |
 | 托盘、小组件、任务栏贴片显示或交互异常 | [dev/runtime-pitfalls.md](dev/runtime-pitfalls.md) |
+| 设备列表某行变空白/变黑、点刷新后进程直接退出 | [dev/runtime-pitfalls.md](dev/runtime-pitfalls.md) §22 |
 | 贴片选错屏、换显示模式后贴片不见、设置页屏幕名不对 | [dev/monitor-identity.md](dev/monitor-identity.md) |
 | 准备向设备发送数据 | 先读 [hardware/safety.md](hardware/safety.md)，再查 [hardware/sources.md](hardware/sources.md) |
 | 需要查看未修问题 | [reviews/BACKLOG.md](reviews/BACKLOG.md) |
+| 设备没被识别、想采证据给维护者 | [project/capture.md](project/capture.md) |
 
 ## 调试脚本
 

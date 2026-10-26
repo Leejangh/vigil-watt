@@ -1,60 +1,60 @@
-# 华硕 ROG 无线耳机 (VID_0B05) —— 0xCC 通道 —— ✅ 插件已落地（会写帧，默认关闭）
+# ROG Strix Scope II 96 Wireless / Omni
 
-> 2026-10-24 从 [OthrineTM/pelta-control](https://github.com/OthrineTM/pelta-control) 的
-> `pelta/device.py`（MIT，逆向自华硕 AacAudioHal 的 `C_A501_Protocol`，作者真机验证）
-> 得到协议全貌，再在本机 **ROG DELTA II（`0B05:1AFA`）** 上逐条实测复核。
-> 来源合规性见 [sources.md](sources.md)。
+## 1. 范围与来源
 
-## 1. 帧格式
+本地实测设备：ROG Strix Scope II 96 Wireless，ROG Omni 接收器 USB `0B05:1ACE`。
+[华硕官方 Omni FAQ](https://rog.asus.com/support/faq/1050878/) 明确列出这一兼容键盘。
+接收器配对列表实测报告键盘型号 ID `1AB0`，通道 report ID `02`，类型 `04`。
 
-所有报文都是 **64 字节 output report，report ID `0xCC`**：
+协议事实参考：
 
-```
-0xCC, <group>, <cmd>, 0x00, 0x00, <data...>
-```
+- [G-Helper 键盘基类](https://github.com/seerge/g-helper/blob/main/app/Peripherals/Keyboard/AsusKeyboard.cs)：
+  电量查询 `12 01`、电量偏移 6、充电偏移 9。
+- [G-Helper Scope II 96 / Omni 型号](https://github.com/seerge/g-helper/blob/main/app/Peripherals/Keyboard/Models/StrixScopeII.cs)：
+  `MI_02&Col02`、report ID `02`、64 字节报告。
+- [rigstats Omni 配对协议](https://github.com/dvalfrid/rigstats/blob/main/sensor-sidecar/Control/Lighting/OmniMouse.cs)：
+  接收器 `A0 00` 只读配对列表及每项的 PID / report ID / 类型。
+- [rigstats 键盘型号与电量](https://github.com/dvalfrid/rigstats/blob/main/sensor-sidecar/Control/Lighting/AsusKeyboardDevice.cs)：
+  Scope II 96 型号 ID 为 `1AAE/1AAF/1AB0`。
 
-- **group `0x12` = 读**，`0x41` / `0x51` / `0x61` = 写（本插件只用读）。
-- dongle 的应答是一条 input report，**回显 group 与 cmd**，**数据从 `[5]` 起**。
-- 收帧必须核对 `input[0]==0xCC && input[1]==0x12 && input[2]==cmd`：只按长度匹配会拿到上一条命令的迟到帧。
+G-Helper 为 GPL-3.0 项目；rigstats 为 MIT 项目。本次仅据协议事实自行实现，
+没有复制其实现代码。不接入灯效、配对修改、按键或固件控制。
 
-## 2. 本插件用到的读命令（本机实测）
+## 2. 接口和请求
 
-| 命令 | 请求（前 5 字节） | `data[0..]` | 本机实测样本 |
-|---|---|---|---|
-| `CmdPower = 0x07` | `CC 12 07 00 00` | 睡眠分钟 / **电量** / 低电提醒值 / 语音开关 | `05 43 14 01` → 睡眠 5 分、**电量 67%**、低电阈值 20、语音开 |
-| `CmdCharging = 0x08` | `CC 12 08 00 00` | `data[0] == 1` 表示正在充电 | `01` → 充电中 |
+只认领 usage `FF00:0001`、输入/输出均 64 字节、report ID `02`、
+路径 `MI_02&Col02` 的候选通道。
+首次探测额外打开**同一物理接收器**的 report ID `01` 通道核实配对型号，
+禁止把另一只接收器的身份套过来。
 
-- **电量取 `data[1]`（即整条报文的 `[6]`）**。`0xFE` 是"电量未就绪"占位值，>100 一律丢弃。
-- 早期曾用 `CmdPower = 0x09` 读 `data[0]`，当时耳机正好 25%、`data[0]` 也是 25，属巧合同值；
-  与 Pelta 文档对齐后确认 **`0x07` 的 `data[1]` 才是电量**，`0x09` 的语义仍未定，插件不使用。
-- 另有 `CC 12 00 00 01` 读"耳机是否已连上 dongle"（`data[0] == 1`）。**本插件不调用它**：
-  POWER 无应答时 `Probe` 已经返回 null，多一条命令只是多一次写入，不值得。
-
-## 3. 接口判据
-
-`0B05:1AFA` 会挂出 4 个 HID 集合，只有 `0xFF00:0x0001` 是 64 字节双向厂商通道：
-
-| usage | in/out | 用途 |
+| 用途 | 请求（补零到 64 字节） | 响应判据 |
 |---|---|---|
-| `0x000C:0x0001` | 2 / 0 | consumer 键 |
-| `0xFF13:0x0001` | 62 / 62 | 音频控制（写 `0x06` 有应答但无电量） |
-| `0x000B:0x0005` | 2 / 2 | 电话用途，回 `05 01`/`05 00` 交替 |
-| **`0xFF00:0x0001`** | **64 / 64** | **本协议**，report ID `0xCC` |
+| 接收器配对表 | `01 A0 00` | 同头部，[3] 项数；[5] 起每项 4 字节：PID 小端、report ID、设备类型 |
+| 键盘电量 | `02 12 01` | 同头部，[6] 电量 0–100，[9] 充电 0/1 |
 
-**认领判据必须带报告长度**：同 VID 的其它集合也有双向通道，只按 VID + usage page 会认错。
+配对表必须在通道 2 找到且仅找到一款已知 Scope II 96，类型为键盘 4；
+否则不向键盘通道继续查询，也不误标接收器或其他型号。
+接收器键由接口 collection 与实例尾部归一化取得；不同物理接收器不能串用身份。
 
-## 4. 写入与安全
+初始化模型核实需要一次接收器身份查询和一次键盘电量查询，分别走两个已核实的接口。
+之后每轮只发一条电量查询；不加入 15 秒写入发现。每个请求回复窗口 700 ms，
+跳过其他事件或不匹配的回应，不进行未知命令扫描。没有响应走基类失败退避。
 
-- 本插件**会写帧**：一次读数最多 1 条 POWER + 1 条 CHARGING。按 [safety.md](safety.md) §3.2
-  「会写帧的新插件默认关闭」，`AppSettings.PluginEnabled["AsusRog"]` 默认 **false**，
-  用户要在设置页打开「华硕」才会发帧。
-- **已知偏离**：每轮 2 条读帧超出 [safety.md](safety.md) §3 规则 4 的「每周期最多 1 条」。
-  已实测确认**合并不可能**：154 帧样本（114 帧充电中、40 帧未充电）剔除电量字节后，
-  两种状态的 POWER 帧都是 `05 14 01 00 00 00`，充电位不在里面。已登记 `docs/reviews/BACKLOG.md` CR-84。
-- 写入闸门、熔断、递增退避全部复用 `BatteryPluginBase`：连续 3 次无应答即停写，只留退避重试。
+## 3. 实机证据
 
-## 5. 已证伪 / 注意
+2026-10-25：
+- 配对表头 `01 A0 00 01 00 B0 1A 02 04`：Scope 型号 1AB0 在 report 2。
+- 电量回复头 `02 12 01 00 00 00 5F 02 01 00 14 5F BC 10`：**95%**，未充电。
+- 其余字节补零到 64 字节。
 
-- **被动流不存在**：本机连续监听该接口 45 秒零报文，耳机不主动推电量，必须查询。
-- `0xFF13` 的写通道（rid `0x06`）能写进去但从不回包，不要往那里找电量。
-- 耳机没开机时 dongle 在位但所有读命令静默，`Probe` 返回 null 属正常，不是协议错。
+默认 `PluginEnabled["Asus"]=false`，设置页品牌名「华硕 / ASUS ROG」。
+不读取键盘输入，也不将接收器的鼠标通道认领为键盘。
+
+未实测：物理插拔、自然休眠/唤醒、实际充电切换、低电量、有线或蓝牙模式、
+其他键盘/固件、多只 Omni 同时连接。单测边界不等于这些场景已做硬件验证。
+
+## 4. 插件集成验证
+
+实际插件读取键盘 95% / Keyboard / Discharging；默认关闭不认领，
+启用后的型号核实、轮询、独立 SQLite 历史与 Detach 释放均通过。
+构建与回归检查见 [适配审查](../reviews/archive/2026-10-25-asus-razer-adaptation-review.md)。

@@ -30,8 +30,14 @@ public sealed class MchosePlugin : BatteryPluginBase
     /// <summary>K7 V2 Ultra+：64 字节 output 0x4D，0x0900 查询 + 0x0600 事件（帧与判据见 <see cref="MchoseK7Codec"/>）。</summary>
     private const string ProtocolMouseK7 = "mouse-k7";
 
+    /// <summary>Gmouse 世代鼠标（G3 V2）：65 字节主动查询帧（55 30 A5…），判据与帧见 <see cref="MchoseGmouseCodec"/>。</summary>
+    private const string ProtocolGmouse = "gmouse";
+
     /// <summary>V9 Pro 耳机：64 字节固定查询帧（帧结构与判据见 <see cref="MchoseV9ProCodec"/>）。同品牌另一条链路，与键鼠判据完全独立。</summary>
     private const string ProtocolHeadsetV9 = "headset-v9";
+
+    /// <summary>X9 耳机：与 V9 Pro 同帧结构（判据见 <see cref="MchoseX9Codec"/>），VID 却与键鼠同号段。</summary>
+    private const string ProtocolHeadsetX9 = "headset-x9";
 
     private const byte QhwReportId = 0x4D;
     private const ushort CmdGetBattery = 0x0904;  // 2308
@@ -77,16 +83,19 @@ public sealed class MchosePlugin : BatteryPluginBase
     {
         if (info.VendorId == Logitech.LogitechPlugin.LogitechVid) return false;
         if (info.VendorId == Rapoo.RapooPlugin.RapooVid) return false;
-        // 北通接收器也有 usage 0xFF00 的 vendor 接口，但它不是迈从协议，勿发 QHW/0x13 帧
-        if (info.VendorId == Betop.BetopPlugin.BetopVid) return false;
+        // 北通接收器也有 usage 0xFF00 / 0x00FF 的 vendor 接口（两代 VID），但它不是迈从协议，勿发 QHW/0x13 帧
+        if (info.VendorId == Betop.BetopPlugin.BetopVid || info.VendorId == Betop.BetopPlugin.BetopVidNew) return false;
         // 英菲克接收器也暴露 64 字节 vendor 输出接口；避免误发迈从会话/查询帧
         if (info.VendorId == Inphic.InphicPlugin.InphicVid) return false;
         // HECATE 的厂商集合同样是 64 字节进出，不能当成迈从接口
         if (info.VendorId == Hecate.HecatePlugin.HecateVid) return false;
-        // AULA F99 Pro 也是 20 字节 0x13 接口，会话帧只能由 AulaPlugin 在开关打开后发送
-        if (info.VendorId == Aula.AulaPlugin.AulaVid) return false;
+        // AULA F99 Pro 与迈从 G75 共用 3554:FA09 的 20 字节 0x13 接口，只能靠会话 ACK 的型号密码区分；
+        // 这里放行这条精确指纹，认领阶段由 TryKeyboardV1 按型号裁决（aula.md §1.1）
+        if (info.VendorId == Aula.AulaPlugin.AulaVid && !IsSharedWithAula(info)) return false;
         // 品牌排除之后，判据全在分类器里（耳机先分流、键鼠白名单、厂商用法、报告长度），有单测覆盖
-        return Classify(info) != MchoseInterfaceKind.None;
+        if (Classify(info) != MchoseInterfaceKind.None) return true;
+        // 与 AULA 共用的 3554:FA09：分类器按 VID 白名单必然判 None，这里单独放行，归属交给 Probe 按 ACK 型号定
+        return IsSharedWithAula(info);
     }
 
     /// <summary>把 <see cref="HidDeviceInfo"/> 摊成分类器要的字段，避免判据在两处各写一遍。</summary>
@@ -95,12 +104,20 @@ public sealed class MchosePlugin : BatteryPluginBase
             info.UsagePage, info.Usage, info.InputReportLength, info.OutputReportLength,
             info.FeatureReportLength, info.OutputReportId);
 
+    /// <summary>G75 与 AULA F99 Pro 的接口指纹完全一致（3554:FA09 / 0xFF02:0x0002 / 20 字节），以会话 ACK 的型号密码定归属。</summary>
+    private static bool IsSharedWithAula(HidDeviceInfo info)
+        => info.VendorId == Aula.AulaPlugin.AulaVid && info.ProductId == Aula.AulaPlugin.F99ProPid
+           && info.UsagePage == 0xFF02 && info.Usage == 0x0002
+           && info.InputReportLength >= MchoseV1Codec.FrameLength
+           && info.OutputReportLength >= MchoseV1Codec.FrameLength;
+
     protected override DeviceKind ResolveKind(string protocol)
         => protocol switch
         {
             ProtocolMouseV2 => DeviceKind.Mouse,
             ProtocolMouseK7 => DeviceKind.Mouse,
-            ProtocolHeadsetV9 => DeviceKind.Headset,
+            ProtocolGmouse => DeviceKind.Mouse,
+            ProtocolHeadsetV9 or ProtocolHeadsetX9 => DeviceKind.Headset,
             _ => DeviceKind.Keyboard,
         };
 
@@ -109,6 +126,8 @@ public sealed class MchosePlugin : BatteryPluginBase
     protected override string BuildDisplayName(HidDeviceInfo info)
     {
         // 耳机接收器是独立 VID/PID，只对应已验证的 V9 Pro；协议里没有型号回执，型号名只能写死
+        if (info.VendorId == MchoseX9Codec.VendorId && info.ProductId == MchoseX9Codec.ProductId)
+            return "迈从 X9";
         if (info.VendorId == MchoseV9ProCodec.VendorId && info.ProductId == MchoseV9ProCodec.ProductId)
             return "迈从 V9 Pro";
 
@@ -139,19 +158,34 @@ public sealed class MchosePlugin : BatteryPluginBase
     private const string LogKeyQhwSkip = "qhw-skip";          // "这条通道不是 QHW"
     private const string LogKeyQhwNoPermit = "qhw-no-permit"; // "没开写入许可，跳过主动查询"
     private const string LogKeyKbV1Silent = "kbv1-silent";    // "keyboard-v1 问了两次都不应答"
+    private const string LogKeyKbV1ModelUnknown = "kbv1-model-unknown"; // "共用指纹但型号不在迈从表，交给 AULA"
     private const string LogKeyMouseSilent = "mouse-silent";  // "鼠标探测没等到 E2 帧"
     private const string LogKeyMousePokeFail = "mouse-poke-fail"; // "触发帧写失败（接口无输出通道）"
+    private const string LogKeyX9Silent = "x9-silent"; // "X9 查询没等到电量响应"
+
     private const string LogKeyV9Silent = "v9-silent"; // "V9 Pro 查询没等到电量响应"
     private const string LogKeyK7NoPermit = "k7-no-permit"; // "没开写入许可，跳过 K7 主动查询"
     private const string LogKeyK7Asleep = "k7-asleep";      // "K7 只回 1 字节 0xFF，鼠标多半在睡"
+    private const string LogKeyGmouseNoPermit = "gmouse-no-permit"; // "没开写入许可，跳过 Gmouse 主动查询"
+    private const string LogKeyGmouseSilent = "gmouse-silent";      // "Gmouse 查询没等到电量响应"
 
-    /// <summary>协议探测：鼠标 V2（被动等 E2）→ 官方 QHW（新世代）→ 键盘 V1 会话协议（G87 / G87 V2）。</summary>
+    /// <summary>协议探测：共用指纹（AULA/G75）→ 鼠标 V2（被动等 E2）→ 官方 QHW（新世代）→ 键盘 V1 会话协议（G87 / G87 V2）。</summary>
     protected override (string Protocol, int? Percent, ChargingState Charging)? Probe(HidDeviceHandle handle)
     {
         // consumer/system 等小接口没有可用的输出通道，直接排除（避免握手帧越界）
         if (handle.Info.OutputReportLength < 20 || handle.Info.InputReportLength < 20) return null;
 
         var path = handle.Info.DevicePath;
+
+        // 共用指纹：分类器不认识这个 VID，绝不能往下走 QHW（会往键盘接口写 0x4D），只能走 V1 会话
+        if (IsSharedWithAula(handle.Info))
+        {
+            var shared = TryKeyboardV1(handle, requireKnownModel: true);
+            if (shared == null) return null;
+            KnownProtocolByPath[path] = ProtocolKeyboardV1;
+            return (ProtocolKeyboardV1, shared.Value.Percent, shared.Value.Charging);
+        }
+
         var kind = MchoseInterfaceClassifier.Classify(handle.Info.VendorId, handle.Info.ProductId, path,
             handle.Info.UsagePage, handle.Info.Usage, handle.Info.InputReportLength,
             handle.Info.OutputReportLength, handle.Info.FeatureReportLength, handle.Info.OutputReportId);
@@ -165,6 +199,13 @@ public sealed class MchosePlugin : BatteryPluginBase
             return headset;
         }
 
+        if (kind == MchoseInterfaceKind.HeadsetX9)
+        {
+            var x9 = TryHeadsetX9(handle);
+            if (x9 != null) KnownProtocolByPath[path] = ProtocolHeadsetX9;
+            return x9;
+        }
+
         // K7 的命令通道同样是 64 字节，但它说的是 0x4D 帧，不是 V2 世代那套 E2 状态帧——
         // 落到下面等于白等两轮再发一条无意义的触发帧。指纹已精确命中，直接交给 K7 协议。
         if (kind == MchoseInterfaceKind.MouseK7)
@@ -172,6 +213,15 @@ public sealed class MchosePlugin : BatteryPluginBase
             var k7 = TryMouseK7(handle);
             if (k7 != null) KnownProtocolByPath[path] = ProtocolMouseK7;
             return k7;
+        }
+
+        // Gmouse 主动查询接口（usagePage 0xFF01/usage 0x10）：先于 MouseV2 判定，发 Gmouse 查询帧而非 E2 触发帧。
+        // 它同样是 ≥60 字节，但应答的是 AA 30 前缀帧，落到 V2 分支会白等被动 E2。
+        if (kind == MchoseInterfaceKind.Gmouse)
+        {
+            var gm = TryGmouse(handle);
+            if (gm != null) KnownProtocolByPath[path] = ProtocolGmouse;
+            return gm;
         }
 
         // ≥60 的接口只可能是鼠标接收器：它不是 0x13 会话通道，在这条通道上发键盘帧没有意义
@@ -198,7 +248,7 @@ public sealed class MchosePlugin : BatteryPluginBase
             return qhw;
         }
 
-        var kbV1 = TryKeyboardV1(handle);
+        var kbV1 = TryKeyboardV1(handle, IsSharedWithAula(handle.Info));
         if (kbV1.HasValue)
         {
             var (p, c) = kbV1.Value;
@@ -213,10 +263,14 @@ public sealed class MchosePlugin : BatteryPluginBase
         => known switch
         {
             "qhw" or "qhw-push" => TryQhw(handle),
-            ProtocolKeyboardV1 => TryKeyboardV1(handle) is { } kb ? (ProtocolKeyboardV1, kb.Percent, kb.Charging) : null,
+            ProtocolKeyboardV1 => TryKeyboardV1(handle, IsSharedWithAula(handle.Info)) is { } kb
+                ? (ProtocolKeyboardV1, kb.Percent, kb.Charging)
+                : null,
             ProtocolMouseV2 => TryMouseV2(handle),
             ProtocolMouseK7 => TryMouseK7(handle),
+            ProtocolGmouse => TryGmouse(handle),
             ProtocolHeadsetV9 => TryHeadsetV9(handle),
+            ProtocolHeadsetX9 => TryHeadsetX9(handle),
             _ => null,
         };
 
@@ -237,6 +291,8 @@ public sealed class MchosePlugin : BatteryPluginBase
             "qhw" => PollQhw(dev),
             ProtocolKeyboardV1 => PollKeyboardV1(dev),
             ProtocolHeadsetV9 => PollHeadsetV9(dev),
+            ProtocolHeadsetX9 => PollHeadsetX9(dev),
+            ProtocolGmouse => PollGmouse(dev),
             _ => null,
         };
 
@@ -689,6 +745,73 @@ public sealed class MchosePlugin : BatteryPluginBase
         _ => ChargingState.Unknown,
     };
 
+    // ══════════════════════════════════════════════════════════════════
+    //  Gmouse 主动查询（3837:4245，usagePage 0xFF01/usage 0x10，65 字节）
+    //  帧格式与字段表见 MchoseGmouseCodec；依据是官方 M HUB 网页端 /gmouse。
+    // ══════════════════════════════════════════════════════════════════
+
+    /// <summary>Gmouse 查询的应答等待窗口。实测 dongle 回包在 1 秒内。</summary>
+    private static readonly TimeSpan GmouseReplyWindow = TimeSpan.FromSeconds(1.2);
+
+    /// <summary>Gmouse 探测：主动查询最多 2 次，拿到电量才认领（它没有被动推送可等）。</summary>
+    private static (string Protocol, int? Percent, ChargingState Charging)? TryGmouse(HidDeviceHandle handle)
+    {
+        if (!IsWritesEnabled(SettingsKey))
+        {
+            Log.Once(LogLevel.Info, LogKey(handle, LogKeyGmouseNoPermit),
+                $"迈从 Gmouse: 未开启写入许可，跳过主动查询: {handle.Info.DevicePath}");
+            return null;
+        }
+        Log.ResetOnce(LogKey(handle, LogKeyGmouseNoPermit));
+
+        var result = QueryGmouse(handle);
+        return result.HasValue ? (ProtocolGmouse, result.Value.Percent, result.Value.Charging) : null;
+    }
+
+    /// <summary>写查询帧等应答；无应答只在状态变化时记一条 Debug（鼠标不在位时每 15 秒重探，逐次记会刷满日志）。</summary>
+    private static (int Percent, ChargingState Charging)? QueryGmouse(HidDeviceHandle handle)
+    {
+        for (int attempt = 1; attempt <= 2; attempt++)
+        {
+            if (!handle.WriteOutput(MchoseGmouseCodec.CreateQuery(), TimeSpan.FromMilliseconds(500), quiet: true))
+            {
+                // quiet：非 Gmouse 通道写失败是预期结果（"不是这条通道"的判据）
+                Log.Debug($"迈从 Gmouse 第{attempt}次写失败: {handle.Info.DevicePath}");
+                return null;
+            }
+
+            var deadline = DateTime.UtcNow + GmouseReplyWindow;
+            while (DateTime.UtcNow < deadline)
+            {
+                var input = handle.ReadInput(TimeSpan.FromMilliseconds(300));
+                if (input == null) continue;
+
+                if (!MchoseGmouseCodec.TryParse(input, out int percent, out bool charging))
+                {
+                    if (Log.IsEnabled(LogLevel.Debug)) Log.Debug($"迈从 Gmouse 忽略非电量响应: {Log.Hex(input)}");
+                    continue;
+                }
+
+                Log.ResetOnce(LogKey(handle, LogKeyGmouseSilent));
+                Log.Info($"迈从 Gmouse 电量查询: 电量={percent} 充电={charging} 原始={Log.Hex(input)}");
+                // 走公共收尾规则：100% 且未充电判 Full，与 K7/V1/QHW 口径一致
+                return (percent, ChargingStateMap.FromChargingFlag(charging, percent));
+            }
+        }
+
+        Log.Once(LogLevel.Debug, LogKey(handle, LogKeyGmouseSilent),
+            $"迈从 Gmouse 查询无响应（鼠标多半在关机/休眠；恢复应答后会再记一条）: {handle.Info.DevicePath}");
+        return null;
+    }
+
+    /// <summary>Gmouse 轮询：只发一条查询帧。失败记账仍由 <see cref="PollDevice"/> 在发过帧的分支里报。</summary>
+    private static (int? Percent, ChargingState Charging)? PollGmouse(TrackedDevice dev)
+    {
+        if (!IsWritesEnabled(SettingsKey)) return null;
+        var result = QueryGmouse(dev.Handle);
+        return result.HasValue ? (result.Value.Percent, result.Value.Charging) : null;
+    }
+
     /// <summary>
     /// V9 Pro 耳机探测：发一条固定查询帧（见 <see cref="MchoseV9ProCodec"/>），750 毫秒内解析响应。
     /// 耳机与键鼠共用同一个插件开关——插件开关是**品牌级**的写入授权（`AGENTS.md` §9），不按型号再分一档。
@@ -740,6 +863,48 @@ public sealed class MchosePlugin : BatteryPluginBase
         return null;
     }
 
+    /// <summary>X9 耳机探测：发一条固定查询帧（见 <see cref="MchoseX9Codec"/>），750 毫秒内解析响应。</summary>
+    private static (string Protocol, int? Percent, ChargingState Charging)? TryHeadsetX9(HidDeviceHandle handle)
+    {
+        if (!IsWritesEnabled(SettingsKey)) return null;
+        var read = QueryHeadsetX9(handle);
+        return read.HasValue ? (ProtocolHeadsetX9, read.Value.Percent, read.Value.Charging) : null;
+    }
+
+    /// <summary>X9 轮询：只发一条查询帧，失败记账仍由 <see cref="PollDevice"/> 负责。</summary>
+    private static (int? Percent, ChargingState Charging)? PollHeadsetX9(TrackedDevice dev)
+    {
+        if (!IsWritesEnabled(SettingsKey)) return null;
+        var read = QueryHeadsetX9(dev.Handle);
+        return read.HasValue ? (read.Value.Percent, read.Value.Charging) : null;
+    }
+
+    /// <summary>写 X9 查询帧并等响应；无应答只在状态变化时记一条 Debug。</summary>
+    private static (int Percent, ChargingState Charging)? QueryHeadsetX9(HidDeviceHandle handle)
+    {
+        if (!handle.WriteOutput(MchoseX9Codec.CreateQuery(), TimeSpan.FromMilliseconds(500)))
+            return null;
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(750);
+        while (DateTime.UtcNow < deadline)
+        {
+            var input = handle.ReadInput(TimeSpan.FromMilliseconds(300));
+            if (input == null) continue;
+            if (!MchoseX9Codec.TryParse(input, out int percent, out var charging))
+            {
+                if (Log.IsEnabled(LogLevel.Debug)) Log.Debug($"迈从 X9 忽略非电量响应: {Log.Hex(input)}");
+                continue;
+            }
+            Log.Once(LogLevel.Info, LogKey(handle, LogKeyX9Silent),
+                $"迈从 X9 电量查询: 电量={percent} 状态={charging} 原始={Log.Hex(input)}");
+            return (percent, charging);
+        }
+
+        Log.Once(LogLevel.Debug, LogKey(handle, LogKeyX9Silent),
+            $"迈从 X9 查询无响应（耳机多半在关机/休眠；恢复应答后会再记一条）: {handle.Info.DevicePath}");
+        return null;
+    }
+
     /// <summary>
     /// 键盘 V1 协议（本机 dongle 41E4:2001 实测打通，G87 V2 接收器 3837:201B 同协议；与官方 M HUB WEB 抓包一致）。
     /// 帧格式与解析全部在 <see cref="MchoseV1Codec"/>（纯函数，有单测）；帧结构见
@@ -750,11 +915,18 @@ public sealed class MchosePlugin : BatteryPluginBase
     /// 刷满且无新信息。成功一次就 <see cref="Log.ResetOnce"/>。
     /// </summary>
     private static (int? Percent, ChargingState Charging)? TryKeyboardV1(HidDeviceHandle handle)
+        => TryKeyboardV1(handle, requireKnownModel: false);
+
+    /// <summary><paramref name="requireKnownModel"/> = true 用于与 AULA 共用的 3554:FA09 指纹：
+    /// 只有会话 ACK 的型号密码落在迈从表里才认领，否则把接口留给 AulaPlugin（aula.md §1.1）。</summary>
+    private static (int? Percent, ChargingState Charging)? TryKeyboardV1(HidDeviceHandle handle, bool requireKnownModel)
     {
         if (!IsWritesEnabled(SettingsKey)) return null;
 
         // 开会话（官方时序），失败不影响下一步——实测 dongle 记住会话状态
         SendKeyboardV1Frame(handle, MchoseV1Codec.SessionCmd, 0x01);
+        (int? Percent, ChargingState Charging)? sessionRead = null;
+        bool modelKnown = false;
         var deadline0 = DateTime.UtcNow + TimeSpan.FromSeconds(1.2);
         while (DateTime.UtcNow < deadline0)
         {
@@ -762,21 +934,33 @@ public sealed class MchosePlugin : BatteryPluginBase
             if (input == null) continue;
 
             var read = InterpretV1Input(input, out bool stop);
-            if (stop)
-            {
-                Log.Info($"迈从 会话期间即收到电量推送，直接采用");
-                Log.ResetOnce(LogKey(handle, LogKeyKbV1Silent));
-                return read;
-            }
+            if (stop) sessionRead ??= read;
+
             // 会话 ACK 的密码段就是接收器型号（官方 getPassWord 同源）：帧本来就要收，顺手记下零成本
             var model = MchoseMouseCodec.ModelFromSessionAck(input);
             if (model != null)
             {
                 KnownModelByPath[handle.Info.DevicePath] = model;
+                modelKnown = true;
                 Log.Info($"迈从 会话 ACK 识别型号: {model} 原始={Log.Hex(input)}");
             }
             if (Log.IsEnabled(LogLevel.Debug)) Log.Debug($"迈从 会话ACK: {Log.Hex(input)}");
+
+            if (sessionRead != null && (!requireKnownModel || modelKnown))
+            {
+                Log.Info($"迈从 会话期间即收到电量推送，直接采用");
+                Log.ResetOnce(LogKey(handle, LogKeyKbV1Silent));
+                return sessionRead;
+            }
         }
+
+        if (requireKnownModel && !modelKnown)
+        {
+            Log.Once(LogLevel.Debug, LogKey(handle, LogKeyKbV1ModelUnknown),
+                $"迈从 共用指纹的接收器型号不在迈从表里，接口留给 AULA 插件: {handle.Info.DevicePath}");
+            return null;
+        }
+        if (sessionRead != null) return sessionRead;
 
         // 电量查询，最多重试 2 次（键盘休眠时先醒来）
         for (int attempt = 1; attempt <= 2; attempt++)

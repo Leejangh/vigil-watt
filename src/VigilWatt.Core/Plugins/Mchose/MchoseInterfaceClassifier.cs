@@ -15,8 +15,14 @@ public enum MchoseInterfaceKind
     /// <summary>鼠标 K7 V2 Ultra+ 的命令通道（64 字节 output `0x4D`，3837:1018）。</summary>
     MouseK7,
 
+    /// <summary>鼠标 Gmouse 主动查询接口（65 字节，usagePage 0xFF01/usage 0x10，3837:4245 等）。</summary>
+    Gmouse,
+
     /// <summary>V9 Pro 耳机（64 字节、reportId `0x55`）。</summary>
     HeadsetV9,
+
+    /// <summary>X9 耳机（同帧结构，VID/PID 为 `3837:6045`，与键鼠同号段）。</summary>
+    HeadsetX9,
 }
 
 /// <summary>
@@ -53,6 +59,12 @@ public static class MchoseInterfaceClassifier
 
         if (vendorId != MchoseVid && vendorId != MchoseLegacyVid) return MchoseInterfaceKind.None;
 
+        // X9 的 VID 与键鼠同号段，必须排在鼠标分支之前：它也是 64 字节输出，
+        // 落到鼠标分支会往耳机发 0x11/0x06 触发帧。
+        if (MchoseX9Codec.IsSupportedInterface(vendorId, productId, path, usagePage, usage,
+                inputLength, outputLength, featureLength, outputReportId))
+            return MchoseInterfaceKind.HeadsetX9;
+
         // consumer/system/标准键盘接口即使产品名含 MCHOSE 也不是配置通道，必须是厂商用法 + 可用 I/O
         if (usagePage < 0xFF00 && usage < 0xFF00) return MchoseInterfaceKind.None;
 
@@ -64,6 +76,11 @@ public static class MchoseInterfaceClassifier
         // 判据是完整指纹（PID + 厂商用法 + 双方向长度），同 VID 的其它 PID 不受影响。
         if (MchoseK7Codec.IsSupportedInterface(vendorId, productId, usagePage, usage, inputLength, outputLength))
             return MchoseInterfaceKind.MouseK7;
+
+        // Gmouse 主动查询接口：同样是 ≥60 字节，但 usagePage=0xFF01/usage=0x10，与 V2 被动 E2 链路
+        // 靠完整指纹区分。必须排在「≥60 字节只走鼠标」之前，否则 G3 V2 会被当成等 E2 帧的接收器白等。
+        if (MchoseGmouseCodec.IsSupportedInterface(vendorId, productId, usagePage, usage, inputLength, outputLength))
+            return MchoseInterfaceKind.Gmouse;
 
         // 鼠标接收器厂商接口 65 = 64 数据 + 1 report ID；V2 世代长度差异大，按 ≥60 收口
         if (outputLength >= 60 && inputLength >= 60) return MchoseInterfaceKind.MouseV2;

@@ -1,6 +1,6 @@
 # 审查发现 BACKLOG
 
-> 只放 **`open` / `doing`**。`done` / `wontfix` 在 [archive/BACKLOG-CLOSED.md](archive/BACKLOG-CLOSED.md)，编号关闭后不复用。
+> 只放 **`open` / `doing`**。`done` / `wontfix` 在 [archive/BACKLOG-CLOSED.md](archive/BACKLOG-CLOSED.md)，编号不复用：被未合并分支占用的号直接跳过，不回收（如 CR-84~90）。
 > 每条一行：编号、一句话、`文件:符号`。调查过程写审查报告或专题文档，不写在这里。
 > handoff §4 只放这一轮要人做的事，不抄本表。全文超过 120 行，先把已关闭的挪走（`AGENTS.md` §3）。
 
@@ -8,6 +8,8 @@
 
 | 编号 | 一句话 | 证据 | 状态 |
 |---|---|---|---|
+| **CR-84** | AKG N9 Hybrid 已见 50% / 100% 读数，尚未核对官方 App、连续电量变化、关机与长期运行；用户观察充电时无法工作并取消充电测试，不接入充电标志，状态保持 Unknown | `Plugins/Akg/AkgN9Codec.cs:TryParseBattery`、`hardware/akg.md` §2 | `open` |
+| **CR-97** | HERO 68 Air 传输流程直接依赖 `HidDeviceHandle`，缺少传输层离线回归；维护者认可现有认领、分片及写入闸门，可合入，建议后续补通知穿插等传输流程测试，此项不阻塞合入 | `Plugins/Aula/AulaHero68Transport.cs`、PR #44 维护者反馈 | `open` |
 | **CR-57** | 小组件自绘投影未做。原判据基于 Win10 19045，本机已升到 26200（Win11），需按新系统重判 | `WidgetWindow.xaml.cs:ApplyWin10Chrome` | `open` |
 | **CR-60** | 贴片右键菜单的 owner 是任务栏子窗口，弹出和关闭未真机看 | `TaskbarPillWindow.cs:OnRightClick` | `open` |
 | **CR-63** | 贴片与 explorer 输入队列串在一起，UI 线程长阻塞可能冻住任务栏。未实测 | `TaskbarPillWindow.cs` | `open` |
@@ -24,7 +26,6 @@
 | **CR-61** | 日志在锁里同步刷盘，UI 线程可能等磁盘。改缓冲会丢掉崩溃前最后几行，所以先不改 | `Utils/Log.cs:Emit` | `open` |
 | **CR-66** | GANSS 认领把 `&mi_03#` 当硬条件，但 VID/PID 是借用号、usage 是 VIA 标准页；换固件会静默认领失败，同号 VIA 键盘可能被误认领并写帧。已加产品名兜底，仍需有设备的人确认实际产品名并抓包，清单见 `hardware/ganss.md` §6.1 | `Plugins/Ganss/GanssCodec.cs:IsSupportedInterface` | `open` |
 | **CR-67** | V9 Pro 只在一个电量点（100%）验证过：非满电是否线性、`[3]` 是否充电标志、低电量有无占位帧都不知道；接收器是否回显主机写入也未确认（已加"整帧等于查询帧即丢弃"的兜底）。需有设备的人补样本，清单见 `hardware/mchose-v9-pro.md` §5 | `Plugins/Mchose/MchoseV9ProCodec.cs:TryParse` | `open` |
-| **CR-68** | 社区 PR #14（双通道去重）未纳入：与 #16 的同源合并语义重叠，要先定一套规则；且 `Devices` getter 里改 `Kind` 有副作用，`NormalizeName` 只 Trim 未忽略大小写（注释与实现不符）。合并前这两个点要先修 | PR #14 | `open` |
 | **CR-69** | 社区 PR #16（设备管理）未纳入。**删除离线设备已按本项目方案落地**（2026-10-20：删除默认连带清历史 + 永久移除黑名单，见 `code-flow.md` §5.2），PR 里剩「只显示在线」「电量条对齐」仍不做 | PR #16 提交 `6908997f` | `open` |
 | **CR-70** | 社区 PR #15 的 BLE 大改未纳入（`BleBatteryWatcher` +38/-22、`WatcherProps`、`DeviceKindGuesser`、`DeviceSourceInfo`、`SettingsPage`）。通用 GATT 路径已能读标准电池服务，故本轮只摘设备插件；蓝牙通道要单独一轮 | PR #15 | `open` |
 | **CR-71** | 社区 issue #12（任务栏贴片避让托盘图标）只有根因与修法描述，没有代码。`TaskbarLayout.Place` 现在固定贴托盘左侧，与 CR-39 同源 | issue #12、`Services/TaskbarLayout.cs:Place` | `open` |
@@ -32,11 +33,25 @@
 | **CR-74** | 设备 ID 改端口无关键后的代价：同型号两只接收器同时插着会被并成一台（键相同）。需要时用「当前在位集合 + 端口哈希」做次级区分 | `Plugins/PluginUtils.cs:StableDeviceKey` | `open` |
 | **CR-79** | **未定级，只有一次观测**：启动后前 30 分钟提交按 ~0.47MB/min 上爬（122.6→136.6），窗口隐藏时照涨；3 小时端点 134.8 未再涨，但 144 分钟无中间采样。倾向高水位，需多次运行 + 中间采样 + 换方向（Release / Win11 / GPU / 设备数）才能定性 | `Services/TaskbarPillWindow.cs:UpdateCore`、`Services/TrayService.cs:Render` | `open` |
 | **CR-80** | BLE GATT 直读只 `Dispose` 了 `BluetoothLEDevice`，`svcResult.Services[0]` 与 `chrResult.Characteristics[0]` 没 Dispose（每 2–3 分钟一次，句柄小漏） | `Ble/BleBatteryWatcher.cs:ReadBatteryViaGattAsync` | `open` |
-| **CR-81** | 查询型插件休眠即判离线：CHERRY 深度休眠块通道静音 → 3 轮 `ReportPollFailure` 转离线 + 熔断，唤醒后最长等 5 分钟退避才恢复。GANSS / 雷神 ML903 同病，需要一次跨插件的「休眠不等于失联」方案 | `Plugins/Cherry/CherryPlugin.cs:PollDevice`、`Plugins/Ganss/GanssPlugin.cs:PollDevice`（cherry.md §1.6） | `open` |
+| **CR-81** | 查询型插件休眠即判离线：CHERRY 深度休眠块通道静音 → 3 轮 `ReportPollFailure` 转离线 + 熔断，唤醒后最长等 5 分钟退避才恢复。GANSS / 雷神 ML903 / AULA HERO 68 Air 同类，需要一次跨插件的「休眠不等于失联」方案；HERO 真机闲置静音、按键唤醒后固定查询恢复 | `Plugins/Cherry/CherryPlugin.cs:PollDevice`、`Plugins/Ganss/GanssPlugin.cs:PollDevice`、`Plugins/Aula/AulaPlugin.cs:PollDevice`（cherry.md §1.6、aula.md §2.4） | `open` |
 | **CR-82** | CHERRY 2.4G 与有线是两台设备（`PIXIU75 Dongle` / `PIXIU 75`），显示名不同，历史库各占一行、互报离线；要合并得改设备 ID 口径 | `Plugins/Cherry/CherryPlugin.cs:BuildDisplayName`（cherry.md §1.6） | `open` |
 | **CR-83** | DARKRIM 一条状态帧的尾部 CRC 与算法不符：同批另三条向量都能通过，这条实算 `0x5737`、帧里写 `0x3AEF`。疑似抓包转录错误，也可能是另一种 CRC 口径。用例已拆成 `[Fact(Skip)]` 保留证据，**不得改帧里的 CRC 值来让它变绿**；待作者真机复核 | `Tests/DarkrimCodecTests.cs:RealFrames_CrcMismatch_PendingAuthorCheck`（darkrim.md §1.2） | `open` |
-| **CR-84** | 华硕耳机每轮发 **2 条**读帧（POWER `12 07` + CHARGING `12 08`），超出 `safety.md` §3 规则 4「每个轮询周期最多 1 条查询帧」。**已实测确认无法合并**：2026-10-24 采 154 帧（114 帧 `CHARGE=01`、40 帧 `CHARGE=00`），POWER 帧剔除电量字节后两种状态都是 `05 14 01 00 00 00`，即 **POWER 不含充电位**。要么保留 2 条（充电图标准确），要么只发 1 条 POWER（充电图标停在旧值）。**待维护者选择**，选后者即降级为「不带充电指示」 | `Plugins/AsusRog/AsusRogPlugin.cs:ReadPower`（asus-rog.md §4） | `open` |
-| **CR-85** | 小组件刷新抛 `NullReferenceException`：`WidgetWindow.ResizeContent(Double, Double)` ← `RefreshContentCore()` ← `RefreshContent()`。**非本次改动引入**（2026-10-24 02:08 的日志里就有，当时未动过 WidgetWindow 的尺寸逻辑），疑为窗口尺寸在某拍拿到 0 或控件尚未挂载就取内容尺寸；当前 `WidgetEnabled=false` 未复现。修前先确认上游是否已处理，避免重复劳动 | `WidgetWindow.xaml.cs:ResizeContent` | `open` |
+| **CR-91** | Centurion 无应答时最坏 4×1500ms 读 + 500ms 写 ≈ 6.5 秒堵在 `Poll` 里（正常 8–13ms），休眠/关机期间会拖长这一轮插件 pass；未实测对其它插件轮询节奏的影响 | `Plugins/Logitech/LogitechPlugin.cs:TryReadCenturionBattery`（logitech.md §2） | `open` |
+| **CR-92** | 型号归一规则（`PRO X 2` → `PRO X 2 LIGHTSPEED`）写在通用 BLE 层；且只有蓝牙被归一，2.4G 仍取 `info.Product`，两条通道显示名可能不一致 | `Ble/ClassicDeviceName.cs:NormalizeBluetoothHeadsetName`、`Plugins/Logitech/LogitechPlugin.cs:BuildDisplayName` | `open` |
+| **CR-93** | 基类 `AttachAsync` / `Poll` / `ReconcileRemovals` 是 public 非 virtual，`LogitechPlugin` 只能用 `new` 隐藏，靠类重新声明 `IBatteryPlugin` 做接口重实现才生效；以基类静态类型调用会静默跳过 HID++ 分支。建议基类这三个改 virtual + 子类 override | `Plugins/BatteryPluginBase.cs:AttachAsync`、`Plugins/Logitech/LogitechPlugin.cs`（review-standard.md §2 R2） | `open` |
+| **CR-94** | 迈从 G3 V2 的 `mi_01&col05`（`0xFF06/0x0002`，64/64）不是命令通道，却按"≥60 字节只走鼠标"落 `MouseV2` 兜底：每 15 秒发现拍点被写 1 条 `0x11/0x06` 触发帧并阻塞约 6 秒（3 秒被动监听 ×2）。建议对已知 Gmouse PID 的非命令厂商接口返回 `None`，或只被动听不写 | `Plugins/Mchose/MchoseInterfaceClassifier.cs:Classify`、`Plugins/Mchose/MchosePlugin.cs:TryMouseV2`；接口地图见 `docs/hardware/mchose.md` §4.1、§4.5 | `open` |
+| **CR-95** | 采集的 `ReadFailed` 是死枚举：`ReadInputAsync` 把读异常吞成 `null`，USB/HID 来源分不清「超时」和「读失败」，只剩 2 秒一次的 `IsPresent()` 兜底。要修得给 `HidDeviceHandle` 加错误回调或结果类型（会影响全部插件调用方），故单独一轮 | `Capture/UsbHidCaptureSource.cs:PumpAsync`、`Hid/HidDeviceInfo.cs:ReadInputAsync`（capture.md §8） | `open` |
+| **CR-96** | 采集句柄的释放不保证：`UsbHidCaptureSource.Dispose()` 是空实现，句柄在 `RunAsync` 的 `using` 里；pump 卡在同步 `HidD_GetFeature` 时，「暂停 = 释放句柄」不成立，`StopSourceAsync` 3 秒超时后来源仍在跑 | `Capture/Hid/UsbHidCaptureSource.cs:RunAsync`、`Capture/CaptureSession.cs:StopSourceAsync` | `open` |
+| **CR-98** | ATK 显示名依赖本体：接收器只报通用名 `Wireless mouse 8k dongle-M`，型号只能从插线时枚举出的本体取，`ModelNames` 是进程内缓存 → 重启后名字退回通用名，要再插一次线或用户自定义改名才恢复 | `Plugins/Atk/AtkPlugin.cs:BuildDisplayName`、`Plugins/Atk/AtkPlugin.cs:ModelNames`（atk.md §4.1） | `open` |
+| **CR-99** | ATK 设备归一组是硬编码配对表（`101B`/`101A`/`1015` → promax、`1303`/`12A9` → v3），新 PID 必须补一行；未登记 PID 在插充电线时会多出一条记录（上游路径哈希行为）。同机两只同型号鼠标会被并成一条，与 CR-74 同源 | `Plugins/Atk/AtkPlugin.cs:DeviceGroups`（atk.md §4） | `open` |
+| **CR-100** | HECATE 主动查询最坏约 2.9 秒堵在 `Poll` 里（3 次 × (500ms 写超时 + 750ms 听) + 2 × 300ms 间隔），鼠标关机/深度休眠时每轮都走满，与 CR-91 同源；未实测对其它插件轮询节奏的影响 | `Plugins/Hecate/HecatePlugin.cs:PollDevice`、`QueryAsync`（hecate.md §3） | `open` |
+| **CR-102** | 插件级策略无法按型号分化：`SupportsPassiveListen` / `SupportsFastDiscovery` / `Offline` / `MaxPlausibleStepPercent` 都是插件级，狼蛛 G9（被动、进 15 秒档、沉默 10 秒离线、单步 100）与 F99 Pro/HERO（会话、不进档、沉默不判离线、单步 20）只能拆成两个插件类共用一个 `Name`。要做「一品牌一插件类」得先把这四个开关改成按协议可覆盖 | `Plugins/BatteryPluginBase.cs`、`Plugins/Aula/AulaG9Plugin.cs`（aula.md §3） | `open` |
+| **CR-103** | 鲲鹏20 双通道归一（`betop:kunpeng20`）后拔掉一侧：拔除事件立即把共享条目标离线，幸存通道下一帧要等主轮询拍（≤60 秒）才写回在线，出现假离线窗口；修复方向是组内一通道被拆时立即核实幸存通道 | `Plugins/BatteryPluginBase.cs:ReconcileRemovals`、`docs/hardware/betop.md` §1.8.2 | `open`（原 PR #60 编号与 dev 冲突，合入时顺延） |
+| **CR-104** | 北通熔断不生效：`CountPollFailures=false` 且未接 `ReportPollFailure`，手柄关机静默时有线兜底查询 1 帧/60 秒永不自动停写；等真机休眠样本决定是否接线 | `Plugins/Betop/BetopPlugin.cs:Offline`（betop.md §1.7） | `open`（原 PR #60 编号与 dev 冲突，合入时顺延） |
+| **CR-105** | `PidFromPath` 在 `BetopDeviceIdentity` 与 `AtkPlugin` 各有一份（同正则同逻辑），可抽公共 util；不阻塞 | `Plugins/Betop/BetopDeviceIdentity.cs:PidFromPath`、`Plugins/Atk/AtkPlugin.cs:PidFromPath` | `open`（原 PR #60 编号与 dev 冲突，合入时顺延） |
+| **CR-106** | 北通新批次 dongle（`20DD:5128` KP20 DONGLE、`20DD:5130` 底座）只回 `02 CD 09 0A 08 08 …`，header 不在已知命令表里、`ParseStatus` 不认 → 探测失败、设备不进列表。疑似「dongle 在位、手柄未连接」占位帧但未证实（`20BC:5130` 同场景回的是 `02 15`）；须用设备诊断页采手柄开机/关机两份原始报文才能定 byte 含义 | `Plugins/Betop/BetopCodec.cs:ParseStatus`（betop.md §1.8.4） | `open` |
+| **CR-107** | 华硕耳机每轮发 **2 条**读帧（POWER `12 07` + CHARGING `12 08`），超出 `safety.md` §3 规则 4「每轮最多 1 条查询帧」。已实测确认无法合并：154 帧样本里 POWER 剔除电量字节后两种充电状态都是 `05 14 01 00 00 00`，即 POWER 不含充电位。要么保留 2 条（充电图标准确），要么只发 1 条（充电图标停在旧值）。**待维护者选择** | `Plugins/AsusRog/AsusRogPlugin.cs:ReadPower`（asus-headset.md §4） | `open`（与上游 CR-84 重号，合入时顺延为 107） |
+| **CR-108** | 小组件刷新抛 `NullReferenceException`：`WidgetWindow.ResizeContent(Double, Double)` ← `RefreshContentCore()` ← `RefreshContent()`。**非本地改动引入**（2026-10-24 02:08 日志里就有，当时未动过尺寸逻辑），疑为某拍拿到 0 尺寸或控件未挂载；`WidgetEnabled=false` 未复现。修前先确认上游 1.3.0 是否已处理 | `WidgetWindow.xaml.cs:ResizeContent` | `open` |
 
 ## 重构候选（未做）
 

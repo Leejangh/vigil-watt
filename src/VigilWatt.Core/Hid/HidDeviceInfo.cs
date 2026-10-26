@@ -27,6 +27,9 @@ public sealed class HidDeviceInfo
     public string Product { get; init; } = "";
     public string Manufacturer { get; init; } = "";
 
+    /// <summary>序列号。设备不提供时为空串（采集侧要转成 null，不能当"读失败"）。</summary>
+    public string SerialNumber { get; init; } = "";
+
     public string VidPid => $"VID_{VendorId:X4}&PID_{ProductId:X4}";
 
     public override string ToString() =>
@@ -35,14 +38,31 @@ public sealed class HidDeviceInfo
 
     /// <summary>打开设备。键盘/鼠标等受保护的 collection 会抛 UnauthorizedAccessException。</summary>
     public HidDeviceHandle Open()
+        => OpenCore(NativeHid.GENERIC_READ | NativeHid.GENERIC_WRITE);
+
+    /// <summary>只读打开：采集只用它，避免为了读一份报文去申请写权限（见 docs/project/capture.md）。</summary>
+    public HidDeviceHandle OpenRead()
+        => OpenCore(NativeHid.GENERIC_READ);
+
+    /// <summary>
+    /// 读写打开。**只有采集页在用户显式授权「允许发送」时用它**——常规采集一律 <see cref="OpenRead"/>，
+    /// 从访问权限层面保证写不进去（见 docs/project/capture.md）。
+    /// </summary>
+    public HidDeviceHandle OpenReadWrite()
+        => OpenCore(NativeHid.GENERIC_READ | NativeHid.GENERIC_WRITE);
+
+    /// <summary>受保护鼠标集合只允许 Feature 查询，不申请输入读写权限。</summary>
+    public HidDeviceHandle OpenFeature() => OpenCore(0);
+
+    private HidDeviceHandle OpenCore(uint access)
     {
         var handle = NativeHid.CreateFileW(
             DevicePath,
-            NativeHid.GENERIC_READ | NativeHid.GENERIC_WRITE,
+            access,
             NativeHid.FILE_SHARE_READ | NativeHid.FILE_SHARE_WRITE,
             IntPtr.Zero,
             NativeHid.OPEN_EXISTING,
-            NativeHid.FILE_FLAG_OVERLAPPED,
+            access == 0 ? 0 : NativeHid.FILE_FLAG_OVERLAPPED,
             IntPtr.Zero);
 
         int hr = handle.IsInvalid ? Marshal.GetHRForLastWin32Error() : 0;
@@ -55,15 +75,26 @@ public sealed class HidDeviceInfo
             };
         }
 
-        var stream = new FileStream(handle, FileAccess.ReadWrite, 0, isAsync: true);
-        return new HidDeviceHandle(this, stream);
+        if (access == 0) return new HidDeviceHandle(this, handle);
+        try
+        {
+            var stream = new FileStream(handle,
+                access == NativeHid.GENERIC_READ ? FileAccess.Read : FileAccess.ReadWrite, 0, isAsync: true);
+            return new HidDeviceHandle(this, stream);
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
     }
 }
 
 /// <summary>已打开的 HID 设备句柄，封装 feature/input/output 报文读写。</summary>
 public sealed class HidDeviceHandle : IDisposable
 {
-    private readonly FileStream _stream;
+    private readonly FileStream? _stream;
+    private readonly SafeFileHandle _handle;
 
     public HidDeviceInfo Info { get; }
 
@@ -71,18 +102,48 @@ public sealed class HidDeviceHandle : IDisposable
     {
         Info = info;
         _stream = stream;
+        _handle = stream.SafeFileHandle;
     }
 
-    /// <summary>发送 feature report 并立即读回同 ID 的响应（HidD 同步调用，自带设备层超时）；buffer[0] 必须是 report ID。</summary>
-    public byte[]? GetFeature(byte reportId)
+    internal HidDeviceHandle(HidDeviceInfo info, SafeFileHandle handle)
     {
-        ushort len = Info.FeatureReportLength;
+        Info = info;
+        _handle = handle;
+    }
+
+    /// <summary>读 feature report（HidD 同步调用，自带设备层超时）；buffer[0] 是 report ID。</summary>
+    public byte[]? GetFeature(byte reportId, int? reportLength = null)
+        => GetFeature(reportId, out _, reportLength);
+
+    /// <summary>
+    /// 同上，失败时给出 Win32 错误码。<paramref name="reportLength"/> 指定单条报文长度（默认接口最大长度）：
+    /// 同一 collection 里常混着长短不同的 report，按最大长度读会拿到错位的数据。
+    /// </summary>
+    public byte[]? GetFeature(byte reportId, out int error, int? reportLength = null)
+    {
+        error = 0;
+        ushort len = (ushort)(reportLength ?? Info.FeatureReportLength);
         if (len == 0) return null;
+        if (len > Info.FeatureReportLength) throw new ArgumentOutOfRangeException(nameof(reportLength));
+
         var buffer = new byte[len];
         buffer[0] = reportId;
-        if (!NativeHid.HidD_GetFeature(_stream.SafeFileHandle, buffer, len))
+        if (!NativeHid.HidD_GetFeature(_handle, buffer, len))
+        {
+            error = Marshal.GetLastWin32Error();
             return null;
+        }
         return buffer;
+    }
+
+    /// <summary>通过控制传输读取指定输入报告；部分设备不向中断输入端点推送状态。</summary>
+    public byte[]? GetInputReport(byte reportId)
+    {
+        ushort length = Info.InputReportLength;
+        if (_stream == null || length == 0) return null;
+        var buffer = new byte[length];
+        buffer[0] = reportId;
+        return NativeHid.HidD_GetInputReport(_handle, buffer, length) ? buffer : null;
     }
 
     /// <summary>
@@ -92,7 +153,7 @@ public sealed class HidDeviceHandle : IDisposable
     /// </summary>
     public byte? GetOutputReportId()
     {
-        if (!NativeHid.HidD_GetPreparsedData(_stream.SafeFileHandle, out var preparsed)) return null;
+        if (!NativeHid.HidD_GetPreparsedData(_handle, out var preparsed)) return null;
         try
         {
             // 输出集合优先；个别接口的输出集合没有 caps（纯 padding），退回输入集合——
@@ -111,15 +172,32 @@ public sealed class HidDeviceHandle : IDisposable
         }
     }
 
-    /// <summary>发送 feature report（带自定义 payload），成功后可选择立刻读回。</summary>
-    public bool SetFeature(byte reportId, byte[] payload)
+    /// <summary>
+    /// 发 output report（**控制传输 SET_REPORT**，走 HidD_SetOutputReport）。
+    ///
+    /// 和 <see cref="WriteOutput"/> 不是一条路：后者写中断 OUT 端点。多数设备两条都能走，
+    /// 但索尼 INZONE 这类只认控制传输——写中断端点时设备会把报文**原样回显**，
+    /// 看上去像"有应答"，实际是假阳性（2026-10-24 H9 II 实测，见 docs/hardware/inzone-h9.md）。
+    /// </summary>
+    public bool SendOutputReport(byte[] report)
     {
-        ushort len = Info.FeatureReportLength;
+        if (_stream == null || Info.OutputReportLength == 0) return false;
+        var buffer = new byte[Info.OutputReportLength];
+        Array.Copy(report, 0, buffer, 0, Math.Min(report.Length, buffer.Length));
+        return NativeHid.HidD_SetOutputReport(_handle, buffer, (uint)buffer.Length);
+    }
+
+    /// <summary>发 feature report；<paramref name="reportLength"/> 含 report ID，默认接口最大长度。</summary>
+    public bool SetFeature(byte reportId, byte[] payload, int? reportLength = null)
+    {
+        ushort len = (ushort)(reportLength ?? Info.FeatureReportLength);
         if (len == 0) return false;
+        if (len > Info.FeatureReportLength) throw new ArgumentOutOfRangeException(nameof(reportLength));
+
         var buffer = new byte[len];
         buffer[0] = reportId;
         Array.Copy(payload, 0, buffer, 1, Math.Min(payload.Length, len - 1));
-        return NativeHid.HidD_SetFeature(_stream.SafeFileHandle, buffer, len);
+        return NativeHid.HidD_SetFeature(_handle, buffer, len);
     }
 
     /// <summary>
@@ -129,6 +207,7 @@ public sealed class HidDeviceHandle : IDisposable
     /// </summary>
     public bool WriteOutput(byte[] report, TimeSpan timeout, bool quiet = false)
     {
+        if (_stream == null) return false;
         try
         {
             var writeTask = _stream.WriteAsync(report, 0, report.Length);
@@ -161,7 +240,7 @@ public sealed class HidDeviceHandle : IDisposable
     public async Task<byte[]?> ReadInputAsync(TimeSpan timeout)
     {
         ushort len = Info.InputReportLength;
-        if (len == 0) return null;
+        if (_stream == null || len == 0) return null;
         try
         {
             if (_pendingRead == null)
@@ -191,6 +270,7 @@ public sealed class HidDeviceHandle : IDisposable
 
     public void Dispose()
     {
-        _stream.Dispose();
+        if (_stream != null) _stream.Dispose();
+        else _handle.Dispose();
     }
 }

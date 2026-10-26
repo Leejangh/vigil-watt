@@ -55,10 +55,7 @@ public static class DeviceIconStore
         }
     }
 
-    /// <summary>
-    /// GDI+ 用（任务栏贴片）。返回的是**缓存实例，调用方不得 Dispose**——
-    /// 贴片每帧重画，反复加载文件既慢又会拖住文件句柄；缓存随 <see cref="Delete"/> 释放。
-    /// </summary>
+    /// <summary>贴片用；返回**缓存实例，调用方不得 Dispose**，缓存随 <see cref="Delete"/> 释放。</summary>
     public static Gdi.Image? Drawing(string? fileName)
     {
         var path = Resolve(fileName);

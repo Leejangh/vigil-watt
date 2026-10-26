@@ -9,6 +9,7 @@
 - **每台设备可单独设数字颜色**：正常 / 中 / 低 / 充电四档独立覆盖，没单独设的档位回落到「正常」；贴片、列表、小组件共用 `UiPalette.Custom`。
 - **每台设备可用自定义图片作图标**：导入后缩放到 ≤256px 归档进数据目录，`DeviceCustomization` 只存文件名；列表走 `DeviceIconPresenter` 的 `IconImage`，贴片走 GDI+。
 - **Keychron Ultra-Link 8K 记为无 2.4G 电量通道**：`0xA4`/`0xA5` 只回 `00 ff`，而同刻 `0xA1` 正常回固件串；`0xA7` 的 19 个子命令、Launcher 的 baseInfo 帧、被动监听均无电量。厂商已转固件团队评审但无时间表，见 `hardware/keychron.md`。
+- **修图标换图残留**：换图时删旧文件可能因占用失败，`icons` 目录会攒下无人引用的 PNG。新增 `DeviceIconStore.PruneOrphans`，启动时清一次并写日志；只删 1 小时前的，避免删掉刚选好还没保存的那张。
 
 ## 2026-10-25
 

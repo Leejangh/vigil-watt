@@ -128,8 +128,38 @@ public static class DeviceIconStore
             }
             catch (Exception)
             {
-                // 文件被占用就留着，下次换图会生成新文件名，不影响正确性
+                // 文件被占用就留着，启动时的 PruneOrphans 会再收一次
             }
+        }
+    }
+
+    /// <summary>
+    /// 删掉没被任何设备引用的图标文件，返回删除数。
+    /// 启动时跑一次：换图时旧文件可能因占用而删失败，攒下来就是一堆 PNG 垃圾。
+    /// 只删 1 小时前的——避免删掉"刚选好但还没点保存"的那张。
+    /// </summary>
+    public static int PruneOrphans(IEnumerable<string?> referencedFileNames)
+    {
+        try
+        {
+            if (!System.IO.Directory.Exists(Directory)) return 0;
+            var keep = new HashSet<string>(
+                referencedFileNames.Where(x => !string.IsNullOrWhiteSpace(x))!,
+                StringComparer.OrdinalIgnoreCase);
+            var cutoff = DateTime.UtcNow.AddHours(-1);
+            int removed = 0;
+            foreach (var path in System.IO.Directory.EnumerateFiles(Directory, "*.png"))
+            {
+                if (keep.Contains(System.IO.Path.GetFileName(path))) continue;
+                if (System.IO.File.GetLastWriteTimeUtc(path) > cutoff) continue;
+                Delete(System.IO.Path.GetFileName(path));
+                removed++;
+            }
+            return removed;
+        }
+        catch (Exception)
+        {
+            return 0;
         }
     }
 }

@@ -25,6 +25,7 @@
 
 - [sources.md](hardware/sources.md)：协议、功能方案的依据、外部参考和验证范围；追溯来源先看这里。
 - [protocols.md](hardware/protocols.md)：设备协议帧、已验证行为和已证伪路径。
+- [asus-rog.md](hardware/asus-rog.md)：华硕 ROG 无线耳机的 0xCC 帧、电量/充电命令与认领判据。
 - [dualsense.md](hardware/dualsense.md)：DualSense 蓝牙电量的帧、CRC 和未复测边界。
 - [ganss.md](hardware/ganss.md)：GANSS GS3104T-Pro 的查询帧、认领判据风险与验证清单。
 - [mchose-v9-pro.md](hardware/mchose-v9-pro.md)：MCHOSE V9 Pro 耳机的查询帧与未复测边界。

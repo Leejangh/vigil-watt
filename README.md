@@ -65,6 +65,7 @@
 | 北通 T9 · 厂商接口被动流 | 真机验证 |
 | 罗技 Bolt（C548 + MX Master 3S）· HID++ | 真机验证通过 |
 | 雷柏 VT3 二代 · 被动 `status-report7` | 本机验证 |
+| 华硕 ROG DELTA II · `0xCC`/`12 07` 读电源 | 本机验证；会写帧，默认关闭 |
 | 英菲克 ZHEN · 被动 report `0x03` | 真机验证 |
 | HECATE G5M Pro · 被动 report `0x04` | 已实现；贡献者真机，维护者未复测 |
 | AULA F99 Pro · `0x13` 会话/推送 | 已实现，默认关闭；贡献者真机，维护者未复测 |

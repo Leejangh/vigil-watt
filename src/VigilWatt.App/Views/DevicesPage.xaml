@@ -38,7 +38,13 @@
                             Margin="0,0,0,8"
                             RightTapped="DeviceRow_RightTapped">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                            <FontIcon Grid.Column="0" FontSize="22" Glyph="{x:Bind IconGlyph}" />
+                            <Grid Grid.Column="0" Width="26" Height="26">
+                                <FontIcon FontSize="22" Glyph="{x:Bind IconGlyph}"
+                                          Visibility="{x:Bind IconGlyphVisibility}" />
+                                <Image Width="26" Height="26" Stretch="Uniform"
+                                       Source="{x:Bind IconImage}"
+                                       Visibility="{x:Bind IconImageVisibility}" />
+                            </Grid>
                             <StackPanel Grid.Column="1" Spacing="6">
                                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                     <TextBlock Text="{x:Bind Name}" FontSize="15" FontWeight="SemiBold"

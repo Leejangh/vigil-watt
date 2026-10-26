@@ -35,6 +35,8 @@
 | **CR-81** | 查询型插件休眠即判离线：CHERRY 深度休眠块通道静音 → 3 轮 `ReportPollFailure` 转离线 + 熔断，唤醒后最长等 5 分钟退避才恢复。GANSS / 雷神 ML903 同病，需要一次跨插件的「休眠不等于失联」方案 | `Plugins/Cherry/CherryPlugin.cs:PollDevice`、`Plugins/Ganss/GanssPlugin.cs:PollDevice`（cherry.md §1.6） | `open` |
 | **CR-82** | CHERRY 2.4G 与有线是两台设备（`PIXIU75 Dongle` / `PIXIU 75`），显示名不同，历史库各占一行、互报离线；要合并得改设备 ID 口径 | `Plugins/Cherry/CherryPlugin.cs:BuildDisplayName`（cherry.md §1.6） | `open` |
 | **CR-83** | DARKRIM 一条状态帧的尾部 CRC 与算法不符：同批另三条向量都能通过，这条实算 `0x5737`、帧里写 `0x3AEF`。疑似抓包转录错误，也可能是另一种 CRC 口径。用例已拆成 `[Fact(Skip)]` 保留证据，**不得改帧里的 CRC 值来让它变绿**；待作者真机复核 | `Tests/DarkrimCodecTests.cs:RealFrames_CrcMismatch_PendingAuthorCheck`（darkrim.md §1.2） | `open` |
+| **CR-84** | 华硕耳机每轮发 **2 条**读帧（POWER `12 07` + CHARGING `12 08`），超出 `safety.md` §3 规则 4「每个轮询周期最多 1 条查询帧」。**已实测确认无法合并**：2026-10-24 采 154 帧（114 帧 `CHARGE=01`、40 帧 `CHARGE=00`），POWER 帧剔除电量字节后两种状态都是 `05 14 01 00 00 00`，即 **POWER 不含充电位**。要么保留 2 条（充电图标准确），要么只发 1 条 POWER（充电图标停在旧值）。**待维护者选择**，选后者即降级为「不带充电指示」 | `Plugins/AsusRog/AsusRogPlugin.cs:ReadPower`（asus-rog.md §4） | `open` |
+| **CR-85** | 小组件刷新抛 `NullReferenceException`：`WidgetWindow.ResizeContent(Double, Double)` ← `RefreshContentCore()` ← `RefreshContent()`。**非本次改动引入**（2026-10-24 02:08 的日志里就有，当时未动过 WidgetWindow 的尺寸逻辑），疑为窗口尺寸在某拍拿到 0 或控件尚未挂载就取内容尺寸；当前 `WidgetEnabled=false` 未复现。修前先确认上游是否已处理，避免重复劳动 | `WidgetWindow.xaml.cs:ResizeContent` | `open` |
 
 ## 重构候选（未做）
 

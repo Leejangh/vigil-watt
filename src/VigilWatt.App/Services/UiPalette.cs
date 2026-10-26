@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Media;
 using VigilWatt.Core.Models;
+using VigilWatt.Core.Settings;
 using Windows.UI;
 
 namespace VigilWatt.App.Services;
@@ -59,6 +60,36 @@ public static class UiPalette
             _ => Good,
         };
     }
+
+    /// <summary>单台设备的颜色覆盖（<see cref="DeviceCustomization.ColorFor"/>）→ 颜色；没有覆盖返回 null。</summary>
+    public static Color? Custom(DeviceCustomization? custom, int? percent, bool charging) =>
+        TryParseHex(custom?.ColorFor(percent, charging), out var color) ? color : null;
+
+    /// <summary>解析 "#RRGGBB" / "#AARRGGBB"；空串或格式不对返回 false。</summary>
+    public static bool TryParseHex(string? text, out Color color)
+    {
+        color = default;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var hex = text.Trim().TrimStart('#');
+        if (hex.Length == 6) hex = "FF" + hex;
+        if (hex.Length != 8) return false;
+        try
+        {
+            uint value = Convert.ToUInt32(hex, 16);
+            color = Color.FromArgb((byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value);
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
+
+    public static string ToHex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
     public static SolidColorBrush Brush(Color color) => new(color);
 

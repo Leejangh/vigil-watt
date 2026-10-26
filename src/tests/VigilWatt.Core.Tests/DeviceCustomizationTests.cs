@@ -76,4 +76,73 @@ public sealed class DeviceCustomizationTests
         Assert.Equal("Desk", restored["device-1"].Name);
         Assert.Equal(DeviceKind.Mouse, restored["device-1"].IconKind);
     }
+
+    [Fact]
+    public void ColorFor_PicksSlotMatchingBatteryLevel()
+    {
+        var custom = new DeviceCustomization
+        {
+            ColorNormal = "#111111",
+            ColorMid = "#222222",
+            ColorLow = "#333333",
+            ColorCharging = "#444444",
+        };
+
+        Assert.Equal("#111111", custom.ColorFor(80, false));
+        Assert.Equal("#222222", custom.ColorFor(50, false));
+        Assert.Equal("#333333", custom.ColorFor(20, false));
+        Assert.Equal("#444444", custom.ColorFor(80, true));
+    }
+
+    [Theory]
+    [InlineData(80)]
+    [InlineData(50)]
+    [InlineData(20)]
+    [InlineData(null)]
+    public void ColorFor_FallsBackToNormalWhenSpecificSlotUnset(int? percent)
+    {
+        // 只设一个颜色就该管住整台设备，包括低电量与未知电量
+        var custom = new DeviceCustomization { ColorNormal = "#ABCDEF" };
+        Assert.Equal("#ABCDEF", custom.ColorFor(percent, false));
+    }
+
+    [Fact]
+    public void ColorFor_ChargingFallsBackToNormalWhenChargingSlotUnset()
+    {
+        var custom = new DeviceCustomization { ColorNormal = "#ABCDEF" };
+        Assert.Equal("#ABCDEF", custom.ColorFor(80, true));
+    }
+
+    [Fact]
+    public void ColorFor_ReturnsNullWhenNothingConfigured()
+    {
+        Assert.Null(new DeviceCustomization().ColorFor(42, false));
+        Assert.Null(new DeviceCustomization().ColorFor(42, true));
+    }
+
+    [Fact]
+    public void IsEmpty_TracksAllFourKindsOfOverride()
+    {
+        Assert.True(new DeviceCustomization().IsEmpty);
+        Assert.False(new DeviceCustomization { Name = "x" }.IsEmpty);
+        Assert.False(new DeviceCustomization { IconKind = DeviceKind.Mouse }.IsEmpty);
+        Assert.False(new DeviceCustomization { ColorLow = "#123456" }.IsEmpty);
+        Assert.False(new DeviceCustomization { IconImage = "abcd_123.png" }.IsEmpty);
+    }
+
+    [Fact]
+    public void Colors_SurviveSettingsJsonRoundTrip()
+    {
+        var value = new Dictionary<string, DeviceCustomization>
+        {
+            ["device-1"] = new() { Name = "Desk", ColorNormal = "#112233", ColorCharging = "#445566" },
+        };
+
+        var restored = JsonSerializer.Deserialize<Dictionary<string, DeviceCustomization>>(
+            JsonSerializer.Serialize(value))!;
+
+        Assert.Equal("#112233", restored["device-1"].ColorNormal);
+        Assert.Equal("#445566", restored["device-1"].ColorCharging);
+        Assert.Null(restored["device-1"].ColorLow);
+    }
 }

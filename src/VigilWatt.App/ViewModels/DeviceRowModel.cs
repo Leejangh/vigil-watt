@@ -15,6 +15,13 @@ public sealed class DeviceRowModel
 {
     public string Id { get; init; } = "";
     public string IconGlyph { get; init; } = "\uE702";
+
+    /// <summary>用户自定义的图标图片；null 表示用 <see cref="IconGlyph"/> 的内置字形。</summary>
+    public ImageSource? IconImage { get; init; }
+
+    public Visibility IconImageVisibility => IconImage == null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility IconGlyphVisibility => IconImage == null ? Visibility.Visible : Visibility.Collapsed;
+
     public string Name { get; init; } = "";
     public string PercentText { get; init; } = "--%";
     public double Progress { get; init; }
@@ -48,11 +55,16 @@ public sealed class DeviceRowModel
         string state = DeviceStatusFormatter.ChargeSuffix(d.Charging);
         if (!d.IsOnline) state = " · 离线";
 
+        DeviceCustomization? custom = settings.DeviceCustomizations.TryGetValue(d.Id, out var found) ? found : null;
+        var customColor = UiPalette.Custom(custom, percent, charging);
+        var customIcon = DeviceIconStore.Bitmap(custom?.IconImage);
+
         var progressColor = d.IsOnline
-            ? UiPalette.BatteryLevel(percent, charging)
+            ? customColor ?? UiPalette.BatteryLevel(percent, charging)
             : UiPalette.Offline;
         var sourceColor = UiPalette.SourceTag(d.Source);
         Brush percentBrush = !d.IsOnline ? UiPalette.Brush(UiPalette.Offline)
+            : customColor is { } customPercent ? UiPalette.Brush(customPercent)
             : charging ? UiPalette.Brush(UiPalette.Charging)
             : percent is <= 20 ? UiPalette.Brush(UiPalette.Low)
             : Application.Current.Resources["TextFillColorPrimaryBrush"] as Brush
@@ -62,6 +74,7 @@ public sealed class DeviceRowModel
         {
             Id = d.Id,
             IconGlyph = icon,
+            IconImage = customIcon,
             Name = d.DisplayName,
             PercentText = DeviceStatusFormatter.PercentText(percent),
             Progress = percent ?? 0,

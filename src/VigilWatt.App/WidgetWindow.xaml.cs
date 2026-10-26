@@ -1,5 +1,6 @@
 using VigilWatt.App.Services;
 using VigilWatt.Core.Models;
+using VigilWatt.Core.Settings;
 using VigilWatt.Core.Utils;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -210,7 +211,8 @@ public sealed partial class WidgetWindow : Window
 
         foreach (var d in devices)
         {
-            ChipStack.Children.Add(BuildRow(d, rowW, skin));
+            var custom = App.Services.Settings.DeviceCustomizations.TryGetValue(d.Id, out var found) ? found : null;
+            ChipStack.Children.Add(BuildRow(d, rowW, skin, custom));
         }
 
         // 一屏最多显示 MaxVisibleDevices 条（设置项，1~5，默认 3），多出来的靠滚轮查看。
@@ -295,12 +297,12 @@ public sealed partial class WidgetWindow : Window
         return w;
     }
 
-    private static UIElement BuildRow(DeviceStatus d, double width, Skin skin)
+    private static UIElement BuildRow(DeviceStatus d, double width, Skin skin, DeviceCustomization? custom = null)
     {
         var percent = d.BatteryPercent;
         var charging = DeviceStatusFormatter.IsCharging(d.Charging);
-        // 进度条与百分比数字共用这一个状态色，两者永远同色（>50% 绿 / ≤50% 琥珀 / ≤20% 红 / 充电蓝）
-        var stateColor = UiPalette.BatteryLevel(percent, charging);
+        // 进度条与百分比数字共用这一个色：设备自定义色优先，没设过才按状态（>50% 绿 / ≤50% 琥珀 / ≤20% 红 / 充电蓝）
+        var stateColor = UiPalette.Custom(custom, percent, charging) ?? UiPalette.BatteryLevel(percent, charging);
 
         var row = new StackPanel { Spacing = RowInnerGap, Width = width };
 
@@ -313,7 +315,11 @@ public sealed partial class WidgetWindow : Window
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        line.Children.Add(DeviceIconFactory.Boxed(d.Kind, skin.IconFill, skin.IconStroke, IconSize));
+        // 有自定义图片就用图片，否则退回按设备类型画的内置图标
+        var customIcon = DeviceIconStore.Bitmap(custom?.IconImage);
+        line.Children.Add(customIcon != null
+            ? new Image { Source = customIcon, Width = IconSize, Height = IconSize, Stretch = Stretch.Uniform }
+            : DeviceIconFactory.Boxed(d.Kind, skin.IconFill, skin.IconStroke, IconSize));
 
         var name = new TextBlock
         {

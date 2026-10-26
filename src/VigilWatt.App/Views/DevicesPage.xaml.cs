@@ -236,6 +236,102 @@ public sealed partial class DevicesPage : Page
         }
         UpdateIconChoiceCards();
 
+        // ---- 文字颜色：四档独立，留空则跟随全局状态色（没单独设的档位回落到「正常」）----
+        string? colorNormal = current?.ColorNormal;
+        string? colorMid = current?.ColorMid;
+        string? colorLow = current?.ColorLow;
+        string? colorCharging = current?.ColorCharging;
+
+        Button BuildColorSwatch(string label, Func<string?> get, Action<string?> set, Color fallback)
+        {
+            var swatch = new Border
+            {
+                Width = 16,
+                Height = 16,
+                CornerRadius = new CornerRadius(4),
+                BorderThickness = new Thickness(1),
+                BorderBrush = borderBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            content.Children.Add(swatch);
+            content.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            var button = new Button { Content = content, Padding = new Thickness(9, 4, 11, 4) };
+
+            void Refresh()
+            {
+                var hex = get();
+                var color = UiPalette.TryParseHex(hex, out var parsed) ? parsed : fallback;
+                swatch.Background = new SolidColorBrush(color);
+                swatch.Opacity = hex == null ? 0.35 : 1;
+                ToolTipService.SetToolTip(button, hex ?? "跟随状态色（点开选择）");
+            }
+
+            button.Click += (_, _) =>
+            {
+                var picker = new ColorPicker
+                {
+                    Color = UiPalette.TryParseHex(get(), out var picked) ? picked : fallback,
+                    IsAlphaEnabled = false,
+                    IsAlphaSliderVisible = false,
+                    IsAlphaTextInputVisible = false,
+                    IsColorChannelTextInputVisible = true,
+                    IsHexInputVisible = true,
+                    ColorSpectrumShape = ColorSpectrumShape.Box,
+                };
+                string? pending = get();
+                picker.ColorChanged += (_, e) => pending = UiPalette.ToHex(e.NewColor);
+
+                var apply = new Button
+                {
+                    Content = "应用",
+                    Style = Application.Current.Resources["AccentButtonStyle"] as Style,
+                };
+                var reset = new Button { Content = "跟随状态色" };
+                var buttons = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 8,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                };
+                buttons.Children.Add(reset);
+                buttons.Children.Add(apply);
+
+                var panel = new StackPanel { Spacing = 10, Width = 300 };
+                panel.Children.Add(picker);
+                panel.Children.Add(buttons);
+
+                var flyout = new Flyout { Content = panel };
+                apply.Click += (_, _) =>
+                {
+                    set(pending);
+                    Refresh();
+                    flyout.Hide();
+                };
+                reset.Click += (_, _) =>
+                {
+                    set(null);
+                    Refresh();
+                    flyout.Hide();
+                };
+                flyout.ShowAt(button);
+            };
+
+            Refresh();
+            return button;
+        }
+
+        var colorRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        colorRow.Children.Add(BuildColorSwatch("正常", () => colorNormal, v => colorNormal = v, UiPalette.Good));
+        colorRow.Children.Add(BuildColorSwatch("中电量", () => colorMid, v => colorMid = v, UiPalette.Mid));
+        colorRow.Children.Add(BuildColorSwatch("低电量", () => colorLow, v => colorLow = v, UiPalette.Low));
+        colorRow.Children.Add(BuildColorSwatch("充电", () => colorCharging, v => colorCharging = v, UiPalette.Charging));
+
         var body = new StackPanel { Spacing = 10, MinWidth = 400 };
         body.Children.Add(new TextBlock { Text = "设备名称", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         body.Children.Add(nameBox);
@@ -248,6 +344,108 @@ public sealed partial class DevicesPage : Page
             Margin = new Thickness(0, 4, 0, 0),
         });
         body.Children.Add(iconGrid);
+
+        // ---- 自定义图片图标：优先于上面选的内置图标 ----
+        string? originalImage = current?.IconImage;
+        string? iconImage = originalImage;
+
+        var imagePreview = new Border
+        {
+            Width = 44,
+            Height = 44,
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            BorderBrush = borderBrush,
+            Background = cardBrush,
+        };
+        var imageHint = new TextBlock
+        {
+            Text = "建议用简洁的透明底 PNG；贴片里图标只有十几像素，细节多会糊。",
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush,
+        };
+
+        void RefreshImagePreview()
+        {
+            var source = DeviceIconStore.Bitmap(iconImage);
+            imagePreview.Child = source != null
+                ? new Image { Source = source, Stretch = Stretch.Uniform, Margin = new Thickness(4) }
+                : new TextBlock
+                {
+                    Text = "无",
+                    FontSize = 12,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush,
+                };
+        }
+
+        async Task PickImageAsync()
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker();
+            foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".bmp", ".ico" })
+                picker.FileTypeFilter.Add(ext);
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.Services.MainWindow);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+
+            var file = await picker.PickSingleFileAsync();
+            if (file == null) return;
+
+            var imported = DeviceIconStore.Import(id, file.Path);
+            if (imported == null)
+            {
+                imageHint.Text = "这张图片读不出来，换一张试试（支持 PNG / JPG / BMP / ICO）。";
+                return;
+            }
+            iconImage = imported;
+            RefreshImagePreview();
+            imageHint.Text = "已选用这张图片，保存后生效。";
+        }
+
+        var imageButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var pickImageButton = new Button { Content = "选择图片…" };
+        pickImageButton.Click += async (_, _) => await PickImageAsync();
+        var clearImageButton = new Button { Content = "清除" };
+        clearImageButton.Click += (_, _) =>
+        {
+            iconImage = null;
+            RefreshImagePreview();
+            imageHint.Text = "已清除，将使用上面选的内置图标。";
+        };
+        imageButtons.Children.Add(pickImageButton);
+        imageButtons.Children.Add(clearImageButton);
+
+        var imageColumn = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        imageColumn.Children.Add(imageButtons);
+        var imageRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        imageRow.Children.Add(imagePreview);
+        imageRow.Children.Add(imageColumn);
+
+        RefreshImagePreview();
+
+        body.Children.Add(new TextBlock
+        {
+            Text = "自定义图片",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Margin = new Thickness(0, 4, 0, 0),
+        });
+        body.Children.Add(imageRow);
+        body.Children.Add(imageHint);
+
+        body.Children.Add(new TextBlock
+        {
+            Text = "文字颜色",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Margin = new Thickness(0, 4, 0, 0),
+        });
+        body.Children.Add(colorRow);
+        body.Children.Add(new TextBlock
+        {
+            Text = "同时作用于任务栏贴片、设备列表和桌面小组件；没单独设置的档位沿用「正常」。",
+            FontSize = 12,
+            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush,
+        });
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
@@ -271,20 +469,36 @@ public sealed partial class DevicesPage : Page
             nameBox.Text = normalized;
         };
         var result = await dialog.ShowAsync();
-        if (result == ContentDialogResult.None) return;
+        if (result == ContentDialogResult.None)
+        {
+            // 取消：刚导入但没保存的图片直接删掉，别在数据目录里留垃圾
+            if (iconImage != null && iconImage != originalImage) DeviceIconStore.Delete(iconImage);
+            return;
+        }
 
         if (result == ContentDialogResult.Secondary)
         {
+            DeviceIconStore.Delete(originalImage);
             settings.DeviceCustomizations.Remove(id);
         }
         else
         {
             var name = FilterDeviceNameInput(nameBox.Text, 0, 0).Text.Trim();
-            var custom = new DeviceCustomization();
-            custom.Name = name;
-            custom.IconKind = selectedKind;
-            if (custom.Name == null && custom.IconKind == null) settings.DeviceCustomizations.Remove(id);
+            var custom = new DeviceCustomization
+            {
+                Name = name,
+                IconKind = selectedKind,
+                IconImage = iconImage,
+                ColorNormal = colorNormal,
+                ColorMid = colorMid,
+                ColorLow = colorLow,
+                ColorCharging = colorCharging,
+            };
+            if (custom.IsEmpty) settings.DeviceCustomizations.Remove(id);
             else settings.DeviceCustomizations[id] = custom;
+
+            // 换过图才删旧文件；没换（含取消选图）就保留原来那张
+            if (originalImage != null && originalImage != iconImage) DeviceIconStore.Delete(originalImage);
         }
 
         settings.Save();

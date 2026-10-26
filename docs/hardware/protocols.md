@@ -29,6 +29,8 @@
 | 黑爵 AJAZZ | AK870 | `3151:4011` | [ak870-ml903.md](ak870-ml903.md) | 贡献者真机 |
 | 雷神 THUNDEROBOT | ML903 NearLink Se | `369B:0234` | [ak870-ml903.md](ak870-ml903.md) | 贡献者真机 |
 | 弱水时砂 ROSE | FIRST ANGEL | `38FF:0001` | [rose.md](rose.md) | ❌ 2.4G 无电量通道，不再投入 |
+| 华硕 ASUS ROG | DELTA II（耳机） | `0B05:1AFA` | [asus-rog.md](asus-rog.md) | 本机验证；`0xCC`/`12 07`，会写帧 |
+| Keychron | Ultra-Link 8K | `3434:D028` | [keychron.md](keychron.md) | ❌ 固件无电量命令（`0xA4` 未实现），不再投入 |
 
 ## 2. 共用号段的陷阱（认领前必读）
 

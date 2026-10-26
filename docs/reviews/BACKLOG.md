@@ -50,8 +50,8 @@
 | **CR-104** | 北通熔断不生效：`CountPollFailures=false` 且未接 `ReportPollFailure`，手柄关机静默时有线兜底查询 1 帧/60 秒永不自动停写；等真机休眠样本决定是否接线 | `Plugins/Betop/BetopPlugin.cs:Offline`（betop.md §1.7） | `open`（原 PR #60 编号与 dev 冲突，合入时顺延） |
 | **CR-105** | `PidFromPath` 在 `BetopDeviceIdentity` 与 `AtkPlugin` 各有一份（同正则同逻辑），可抽公共 util；不阻塞 | `Plugins/Betop/BetopDeviceIdentity.cs:PidFromPath`、`Plugins/Atk/AtkPlugin.cs:PidFromPath` | `open`（原 PR #60 编号与 dev 冲突，合入时顺延） |
 | **CR-106** | 北通新批次 dongle（`20DD:5128` KP20 DONGLE、`20DD:5130` 底座）只回 `02 CD 09 0A 08 08 …`，header 不在已知命令表里、`ParseStatus` 不认 → 探测失败、设备不进列表。疑似「dongle 在位、手柄未连接」占位帧但未证实（`20BC:5130` 同场景回的是 `02 15`）；须用设备诊断页采手柄开机/关机两份原始报文才能定 byte 含义 | `Plugins/Betop/BetopCodec.cs:ParseStatus`（betop.md §1.8.4） | `open` |
-| **CR-107** | 华硕耳机每轮发 **2 条**读帧（POWER `12 07` + CHARGING `12 08`），超出 `safety.md` §3 规则 4「每轮最多 1 条查询帧」。已实测确认无法合并：154 帧样本里 POWER 剔除电量字节后两种充电状态都是 `05 14 01 00 00 00`，即 POWER 不含充电位。要么保留 2 条（充电图标准确），要么只发 1 条（充电图标停在旧值）。**待维护者选择** | `Plugins/AsusRog/AsusRogPlugin.cs:ReadPower`（asus-headset.md §4） | `open`（与上游 CR-84 重号，合入时顺延为 107） |
-| **CR-108** | 小组件刷新抛 `NullReferenceException`：`WidgetWindow.ResizeContent(Double, Double)` ← `RefreshContentCore()` ← `RefreshContent()`。**非本地改动引入**（2026-10-24 02:08 日志里就有，当时未动过尺寸逻辑），疑为某拍拿到 0 尺寸或控件未挂载；`WidgetEnabled=false` 未复现。修前先确认上游 1.3.0 是否已处理 | `WidgetWindow.xaml.cs:ResizeContent` | `open` |
+| **CR-108** | 华硕耳机每轮发 **2 条**读帧（POWER `12 07` + CHARGING `12 08`），超出 `safety.md` §3 规则 4「每轮最多 1 条查询帧」。已实测确认无法合并：154 帧样本里 POWER 剔除电量字节后两种充电状态都是 `05 14 01 00 00 00`，即 POWER 不含充电位。要么保留 2 条（充电图标准确），要么只发 1 条（充电图标停在旧值）。**待维护者选择** | `Plugins/AsusRog/AsusRogPlugin.cs:ReadPower`（asus-headset.md §4） | `open`（dev 已占用 CR-107，此处顺延；PR #75 版已改为只发 1 条） |
+| **CR-109** | 小组件刷新抛 `NullReferenceException`：`WidgetWindow.ResizeContent(Double, Double)` ← `RefreshContentCore()` ← `RefreshContent()`。**非本地改动引入**（2026-10-24 02:08 日志里就有，当时未动过尺寸逻辑），疑为某拍拿到 0 尺寸或控件未挂载；`WidgetEnabled=false` 未复现。修前先确认上游 1.3.0 是否已处理 | `WidgetWindow.xaml.cs:ResizeContent` | `open` |
 
 ## 重构候选（未做）
 

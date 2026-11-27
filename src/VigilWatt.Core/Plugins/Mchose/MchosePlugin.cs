@@ -24,6 +24,14 @@ public sealed class MchosePlugin : BatteryPluginBase
     /// <summary>键盘 V1 会话协议（report 0x13）。</summary>
     private const string ProtocolKeyboardV1 = "keyboard-v1";
 
+    /// <summary>键盘 G87 V3（`3837:1015`，FF80 通道）：64 字节 0x4D，flags 0x03，0x0900 设备信息查询。</summary>
+    private const string ProtocolKeyboardV3 = "keyboard-v3";
+
+    private static readonly TimeSpan KeyboardV3ReplyWindow = TimeSpan.FromMilliseconds(1200);
+
+    /// <summary>0x0900 的序号由设备回显；进程内递增即可，不要求与设备严格同步。</summary>
+    private static byte _keyboardV3Seq;
+
     /// <summary>鼠标 V2 世代：纯被动 E2 状态帧 + 0x11/0x06 触发上报。</summary>
     private const string ProtocolMouseV2 = "mouse-v2";
 
@@ -224,6 +232,14 @@ public sealed class MchosePlugin : BatteryPluginBase
             return gm;
         }
 
+        // G87 V3 也是 64 字节 ≥60，落到 V2 分支只会白等 E2 状态帧；指纹已精确命中，直接走 0x0900
+        if (kind == MchoseInterfaceKind.KeyboardV3)
+        {
+            var v3 = TryKeyboardV3(handle);
+            if (v3 != null) KnownProtocolByPath[path] = ProtocolKeyboardV3;
+            return v3;
+        }
+
         // ≥60 的接口只可能是鼠标接收器：它不是 0x13 会话通道，在这条通道上发键盘帧没有意义
         if (kind == MchoseInterfaceKind.MouseV2)
         {
@@ -268,6 +284,7 @@ public sealed class MchosePlugin : BatteryPluginBase
                 : null,
             ProtocolMouseV2 => TryMouseV2(handle),
             ProtocolMouseK7 => TryMouseK7(handle),
+            ProtocolKeyboardV3 => TryKeyboardV3(handle),
             ProtocolGmouse => TryGmouse(handle),
             ProtocolHeadsetV9 => TryHeadsetV9(handle),
             ProtocolHeadsetX9 => TryHeadsetX9(handle),
@@ -293,6 +310,7 @@ public sealed class MchosePlugin : BatteryPluginBase
             ProtocolHeadsetV9 => PollHeadsetV9(dev),
             ProtocolHeadsetX9 => PollHeadsetX9(dev),
             ProtocolGmouse => PollGmouse(dev),
+            ProtocolKeyboardV3 => TryKeyboardV3(dev.Handle) is { } v3 ? (v3.Percent, v3.Charging) : null,
             _ => null,
         };
 
@@ -617,6 +635,34 @@ public sealed class MchosePlugin : BatteryPluginBase
     ///
     /// 反过来，**写失败就直接返回 null**：这颗 dongle 只有一条 output 通道，写不进去说明不是它。
     /// </summary>
+    /// <summary>
+    /// G87 V3：发一条 <c>0x0900</c> 读设备信息，应答里带电量 / 充电 / 连接状态。
+    /// 设备会把自己的输出原样回显成输入帧，回显必须跳过；没有应答就返回 null（交给离线判定）。
+    /// </summary>
+    private static (string Protocol, int? Percent, ChargingState Charging)? TryKeyboardV3(HidDeviceHandle handle)
+    {
+        if (handle.Info.OutputReportLength < MchoseG87V3Codec.FrameLength) return null;
+
+        byte seq = unchecked(++_keyboardV3Seq);
+        var query = MchoseG87V3Codec.BuildDeviceInfoQuery(seq);
+        if (!handle.WriteOutput(query, TimeSpan.FromMilliseconds(500), quiet: true)) return null;
+
+        var deadline = DateTime.UtcNow + KeyboardV3ReplyWindow;
+        while (DateTime.UtcNow < deadline)
+        {
+            var input = handle.ReadInput(TimeSpan.FromMilliseconds(200));
+            if (input == null) continue;
+            if (input.AsSpan().SequenceEqual(query)) continue;
+
+            if (MchoseG87V3Codec.TryParseDeviceInfo(input, out int percent, out var charging, out int connect))
+            {
+                Log.Info($"迈从 G87 V3 设备信息: 电量={percent} 充电={charging} 连接={connect} 原始={Log.Hex(input)}");
+                return (ProtocolKeyboardV3, percent, charging);
+            }
+        }
+        return null;
+    }
+
     private static (string Protocol, int? Percent, ChargingState Charging)? TryMouseK7(HidDeviceHandle handle)
     {
         if (handle.Info.OutputReportLength < MchoseK7Codec.FrameLength) return null;

@@ -9,6 +9,9 @@ public enum MchoseInterfaceKind
     /// <summary>键盘 V1 会话通道（20 字节 `0x13`，G87 / G87 V2 接收器）。</summary>
     KeyboardV1,
 
+    /// <summary>键盘 G87 V3（`3837:1015`，usage `0xFF80`，64 字节 `0x4D` 设备信息查询）。</summary>
+    KeyboardV3,
+
     /// <summary>鼠标 V2 世代厂商接口（≥60 字节，含 report ID）。</summary>
     MouseV2,
 
@@ -70,6 +73,11 @@ public static class MchoseInterfaceClassifier
 
         if (outputLength == KeyboardReportLength && inputLength == KeyboardReportLength)
             return MchoseInterfaceKind.KeyboardV1;
+
+        // G87 V3 是 64 字节 0x4D 通道，与 K7 形状相近但 flags / 命令不同；必须排在「≥60 字节只走鼠标」之前
+        if (MchoseG87V3Codec.IsSupportedInterface(vendorId, productId, usagePage, usage,
+                inputLength, outputLength))
+            return MchoseInterfaceKind.KeyboardV3;
 
         // K7 必须排在下面的"≥60 字节只走鼠标"之前：它的命令通道正好也是 64/64，
         // 落到 V2 分支会被当成"等 E2 状态帧"的接收器，白等两轮、一帧读不到。

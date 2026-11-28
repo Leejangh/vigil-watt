@@ -74,19 +74,36 @@ public sealed partial class MainWindow : Window
         => Math.Clamp(App.Services.Settings.WindowHeight is > 0 ? App.Services.Settings.WindowHeight : 600,
             MinWindowHeight, 10000);
 
-    /// <summary>按 DIP 尺寸换算成物理像素，居中放到主屏工作区（已避开任务栏）。</summary>
+    /// <summary>按 DIP 尺寸换算成物理像素，居中到记住的那块屏；那块屏不在就回落主屏。</summary>
     private void PlaceCentered(double widthDip, double heightDip)
     {
         double scale = GetDpiForWindow(_hwnd) / 96.0;
         if (scale <= 0) scale = 1;
-        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        var target = MonitorSelection.Resolve(MonitorCatalog.AllScreens(),
+            App.Services.Settings.WindowScreen, out string note);
+        if (note.Length > 0) Log.Info($"主窗口: {note}");
+        var work = target?.WorkArea ?? new PixelRect(0, 0, 1920, 1080);
+
         int width = Math.Min((int)(widthDip * scale), work.Width);
         int height = Math.Min((int)(heightDip * scale), work.Height);
         AppWindow.MoveAndResize(new RectInt32(
-            work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
+            work.Left + (work.Width - width) / 2, work.Top + (work.Height - height) / 2, width, height));
     }
 
-    /// <summary>尺寸变化后延迟落盘：拖边框会连续触发，直接写会把设置文件刷爆。</summary>
+    /// <summary>窗口中心落在哪块屏；屏幕刚拔掉时返回 null（此时保留旧记录，别写空）。</summary>
+    private MonitorScreen? CurrentScreen()
+    {
+        var pos = AppWindow.Position;
+        var size = AppWindow.Size;
+        int cx = pos.X + size.Width / 2, cy = pos.Y + size.Height / 2;
+        foreach (var s in MonitorCatalog.AllScreens())
+            if (cx >= s.Bounds.Left && cx < s.Bounds.Left + s.Bounds.Width
+                && cy >= s.Bounds.Top && cy < s.Bounds.Top + s.Bounds.Height)
+                return s;
+        return null;
+    }
+
+    /// <summary>尺寸或位置变化后延迟落盘：拖动会连续触发，直接写会把设置文件刷爆。</summary>
     private void HookSizePersistence()
     {
         _saveSizeTimer = DispatcherQueue.CreateTimer();
@@ -95,22 +112,27 @@ public sealed partial class MainWindow : Window
         _saveSizeTimer.Tick += (_, _) => SaveWindowSize();
         AppWindow.Changed += (_, args) =>
         {
-            if (!args.DidSizeChange) return;
+            // 只拖到另一块屏、不改尺寸时也要记屏，所以位置变化同样触发
+            if (!args.DidSizeChange && !args.DidPositionChange) return;
             _saveSizeTimer.Stop();
             _saveSizeTimer.Start();
         };
     }
 
-    /// <summary>窗口尺寸写回设置（DIP）。最大化时尺寸虚高，跳过不记。</summary>
+    /// <summary>所在屏与尺寸写回设置（尺寸按 DIP）。最大化时尺寸虚高，只记屏不记尺寸。</summary>
     private void SaveWindowSize()
     {
-        if (IsZoomed(_hwnd)) return;
+        var settings = App.Services.Settings;
+        if (CurrentScreen() is { } screen) settings.WindowScreen = screen.Id;
+
         double scale = GetDpiForWindow(_hwnd) / 96.0;
-        if (scale <= 0) return;
-        var size = AppWindow.Size;
-        App.Services.Settings.WindowWidth = Math.Max(MinWindowWidth, Math.Round(size.Width / scale));
-        App.Services.Settings.WindowHeight = Math.Max(MinWindowHeight, Math.Round(size.Height / scale));
-        App.Services.Settings.Save();
+        if (!IsZoomed(_hwnd) && scale > 0)
+        {
+            var size = AppWindow.Size;
+            settings.WindowWidth = Math.Max(MinWindowWidth, Math.Round(size.Width / scale));
+            settings.WindowHeight = Math.Max(MinWindowHeight, Math.Round(size.Height / scale));
+        }
+        settings.Save();
     }
 
     /// <summary>

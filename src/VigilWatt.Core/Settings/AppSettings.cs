@@ -70,6 +70,9 @@ public class AppSettings
     /// <summary>主窗口高度（DIP）；&lt;=0 按 600。</summary>
     public double WindowHeight { get; set; } = 600;
 
+    /// <summary>主窗口上次所在的显示器（稳定身份，见 docs/dev/monitor-identity.md）。空或 <c>:primary:</c> = 主屏。</summary>
+    public string WindowScreen { get; set; } = "";
+
     /// <summary>窗口背景材质。取值见 <c>VigilWatt.App.Services.WindowBackdrop</c>：Auto（跟随系统能力）/ Mica（云母，仅 Win11，不满足自动降级）/ Acrylic（磨砂，Win10 1809+）/ Solid（纯色分层底）；未知取值按 Auto。</summary>
     public string WindowBackdrop { get; set; } = "Auto";
 

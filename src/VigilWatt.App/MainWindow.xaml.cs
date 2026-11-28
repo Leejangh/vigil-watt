@@ -2,9 +2,11 @@ using System.Runtime.InteropServices;
 using VigilWatt.App.Services;
 using VigilWatt.App.Views;
 using VigilWatt.Core.Utils;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
 
 namespace VigilWatt.App;
 /// <summary>
@@ -17,6 +19,15 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
+    [DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hwnd);
+
+    private const double MinWindowWidth = 640;
+    private const double MinWindowHeight = 480;
+
+    private readonly IntPtr _hwnd;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _saveSizeTimer;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -24,11 +35,10 @@ public sealed partial class MainWindow : Window
         Title = "VigilWatt";
         AppWindow.Title = "VigilWatt";
         ApplyWindowIcon();
-        // AppWindow.Resize 用物理像素，按 DPI 换算成 800x600 DIP（runtime-pitfalls §6）
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        var dpiScale = GetDpiForWindow(hwnd) / 96.0;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(
-            (int)(800 * dpiScale), (int)(600 * dpiScale)));
+        // 尺寸记在设置里（DIP），位置每次启动都居中主屏 —— 交给系统的默认位置会逐次偏移
+        _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        PlaceCentered(LoadSavedWidth(), LoadSavedHeight());
+        HookSizePersistence();
 
             // 标题栏融入内容：Win11 / Win10 都做，与背景材质无关。
             // 旧版塞在 MicaController.IsSupported() 分支里，于是 Win10 上系统照常画标准标题栏，
@@ -52,6 +62,55 @@ public sealed partial class MainWindow : Window
         // 初次进入设备页
         ContentFrame.Navigate(typeof(DevicesPage));
         PrewarmSettingsPage();
+    }
+
+    /// <summary>读回上次的宽（DIP）；缺失或异常值回落到 800。</summary>
+    private static double LoadSavedWidth()
+        => Math.Clamp(App.Services.Settings.WindowWidth is > 0 ? App.Services.Settings.WindowWidth : 800,
+            MinWindowWidth, 10000);
+
+    /// <summary>读回上次的高（DIP）；缺失或异常值回落到 600。</summary>
+    private static double LoadSavedHeight()
+        => Math.Clamp(App.Services.Settings.WindowHeight is > 0 ? App.Services.Settings.WindowHeight : 600,
+            MinWindowHeight, 10000);
+
+    /// <summary>按 DIP 尺寸换算成物理像素，居中放到主屏工作区（已避开任务栏）。</summary>
+    private void PlaceCentered(double widthDip, double heightDip)
+    {
+        double scale = GetDpiForWindow(_hwnd) / 96.0;
+        if (scale <= 0) scale = 1;
+        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        int width = Math.Min((int)(widthDip * scale), work.Width);
+        int height = Math.Min((int)(heightDip * scale), work.Height);
+        AppWindow.MoveAndResize(new RectInt32(
+            work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
+    }
+
+    /// <summary>尺寸变化后延迟落盘：拖边框会连续触发，直接写会把设置文件刷爆。</summary>
+    private void HookSizePersistence()
+    {
+        _saveSizeTimer = DispatcherQueue.CreateTimer();
+        _saveSizeTimer.Interval = TimeSpan.FromMilliseconds(800);
+        _saveSizeTimer.IsRepeating = false;
+        _saveSizeTimer.Tick += (_, _) => SaveWindowSize();
+        AppWindow.Changed += (_, args) =>
+        {
+            if (!args.DidSizeChange) return;
+            _saveSizeTimer.Stop();
+            _saveSizeTimer.Start();
+        };
+    }
+
+    /// <summary>窗口尺寸写回设置（DIP）。最大化时尺寸虚高，跳过不记。</summary>
+    private void SaveWindowSize()
+    {
+        if (IsZoomed(_hwnd)) return;
+        double scale = GetDpiForWindow(_hwnd) / 96.0;
+        if (scale <= 0) return;
+        var size = AppWindow.Size;
+        App.Services.Settings.WindowWidth = Math.Max(MinWindowWidth, Math.Round(size.Width / scale));
+        App.Services.Settings.WindowHeight = Math.Max(MinWindowHeight, Math.Round(size.Height / scale));
+        App.Services.Settings.Save();
     }
 
     /// <summary>

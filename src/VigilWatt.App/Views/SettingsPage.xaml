@@ -133,6 +133,32 @@
                                               OnContent="开" OffContent="关"
                                               MinWidth="0" VerticalAlignment="Center" />
                             </Grid>
+                            <Border Style="{StaticResource RowDividerStyle}" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Padding="0,12">
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="耳机接入时自动切换输出" Style="{StaticResource RowTitleStyle}" />
+                                    <TextBlock Text="耳机上线后把系统默认声音输出切到名称匹配的音频设备" Style="{StaticResource RowDescStyle}" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" x:Name="AutoSwitchAudioToggle"
+                                              OnContent="开" OffContent="关"
+                                              MinWidth="0" VerticalAlignment="Center" />
+                            </Grid>
+                            <Border Style="{StaticResource RowDividerStyle}" />
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" Padding="0,12">
+                                <TextBlock Grid.Column="0" Text="输出设备名包含" Style="{StaticResource RowTitleStyle}" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" x:Name="AutoSwitchPatternBox" MaxLength="40" PlaceholderText="ROG DELTA" />
+                                <TextBlock Grid.Column="2" Text="" />
+                            </Grid>
+                            <Border Style="{StaticResource RowDividerStyle}" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Padding="0,12">
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="耳机断开时切回之前的设备" Style="{StaticResource RowTitleStyle}" />
+                                    <TextBlock Text="记录耳机接入前的默认输出，耳机离线后自动切回去" Style="{StaticResource RowDescStyle}" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" x:Name="AutoSwitchBackToggle"
+                                              OnContent="开" OffContent="关"
+                                              MinWidth="0" VerticalAlignment="Center" />
+                            </Grid>
                         </StackPanel>
                     </Border>
                 </StackPanel>

@@ -84,6 +84,9 @@ public sealed partial class SettingsPage : Page
         RetentionBox.Value = s.HistoryRetentionDays;
         StartMinimizedToggle.IsOn = s.StartMinimized;
         AutostartToggle.IsOn = AutostartService.IsEnabled();
+        AutoSwitchAudioToggle.IsOn = s.AutoSwitchAudio;
+        AutoSwitchPatternBox.Text = s.AutoSwitchAudioPattern;
+        AutoSwitchBackToggle.IsOn = s.AutoSwitchBackAudio;
         WidgetToggle.IsOn = s.WidgetEnabled;
         SystemBatteryToggle.IsOn = s.MonitorSystemBattery;
 
@@ -481,6 +484,10 @@ public sealed partial class SettingsPage : Page
         s.HistoryRetentionDays = (int)RetentionBox.Value;
         s.StartMinimized = StartMinimizedToggle.IsOn;
         s.Autostart = AutostartToggle.IsOn;
+        s.AutoSwitchAudio = AutoSwitchAudioToggle.IsOn;
+        s.AutoSwitchAudioPattern = string.IsNullOrWhiteSpace(AutoSwitchPatternBox.Text)
+            ? "ROG DELTA" : AutoSwitchPatternBox.Text.Trim();
+        s.AutoSwitchBackAudio = AutoSwitchBackToggle.IsOn;
         s.WidgetEnabled = WidgetToggle.IsOn;
         s.MonitorSystemBattery = SystemBatteryToggle.IsOn;
         s.WidgetDisplayMode = WidgetModeCombo.SelectedItem is ComboBoxItem modeItem && modeItem.Tag is string modeTag

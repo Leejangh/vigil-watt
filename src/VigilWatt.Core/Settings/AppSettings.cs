@@ -73,6 +73,15 @@ public class AppSettings
     /// <summary>主窗口上次所在的显示器（稳定身份，见 docs/dev/monitor-identity.md）。空或 <c>:primary:</c> = 主屏。</summary>
     public string WindowScreen { get; set; } = "";
 
+    /// <summary>耳机上线时自动把系统默认输出切到匹配的音频端点。改的是系统级音频设置，故用户可关。</summary>
+    public bool AutoSwitchAudio { get; set; } = true;
+
+    /// <summary>音频端点名的匹配关键字（包含即命中，忽略大小写）。默认对准华硕 ROG 棱镜2。</summary>
+    public string AutoSwitchAudioPattern { get; set; } = "ROG DELTA";
+
+    /// <summary>耳机断开后自动切回连接耳机之前的输出设备。</summary>
+    public bool AutoSwitchBackAudio { get; set; } = true;
+
     /// <summary>窗口背景材质。取值见 <c>VigilWatt.App.Services.WindowBackdrop</c>：Auto（跟随系统能力）/ Mica（云母，仅 Win11，不满足自动降级）/ Acrylic（磨砂，Win10 1809+）/ Solid（纯色分层底）；未知取值按 Auto。</summary>
     public string WindowBackdrop { get; set; } = "Auto";
 

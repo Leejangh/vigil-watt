@@ -594,7 +594,7 @@ public abstract class BatteryPluginBase : IBatteryPlugin
     private void MaybeHalfOpenBreaker(TrackedDevice dev)
     {
         if (!dev.WritesDisabled || dev.ConfirmRequested) return;
-        if (!WriteBackoff.IsExpired(dev.BreakerTrips, dev.WritesDisabledAt, DateTimeOffset.Now)) return;
+        if (!WriteBackoff.IsExpired(dev.BreakerTrips, dev.WritesDisabledAt, DateTimeOffset.Now, Offline.BackoffCap)) return;
         RequestConfirm(dev);
     }
 
@@ -740,10 +740,10 @@ public abstract class BatteryPluginBase : IBatteryPlugin
         // 设备自己发信号触发的核实不受熔断限制、也不改熔断状态——挡住它等于把唤醒信号丢掉（CR-53）。
         if (dev.BypassActive) return true;
         if (!dev.WritesDisabled) return true;
-        if (WriteBackoff.IsExpired(dev.BreakerTrips, dev.WritesDisabledAt, DateTimeOffset.Now))
+        if (WriteBackoff.IsExpired(dev.BreakerTrips, dev.WritesDisabledAt, DateTimeOffset.Now, Offline.BackoffCap))
         {
             dev.WritesDisabled = false;
-            Log.Info($"{DisplayName} {dev.Status.DisplayName} 停写退避期满（{WriteBackoff.For(dev.BreakerTrips).TotalSeconds:0} 秒），恢复查询");
+            Log.Info($"{DisplayName} {dev.Status.DisplayName} 停写退避期满（{WriteBackoff.For(dev.BreakerTrips, Offline.BackoffCap).TotalSeconds:0} 秒），恢复查询");
             return true;
         }
         return false;
@@ -810,7 +810,7 @@ public abstract class BatteryPluginBase : IBatteryPlugin
         dev.WritesDisabledAt = DateTimeOffset.Now;
         dev.BreakerTrips++;
         Log.Warn($"{DisplayName} {dev.Status.DisplayName} 连续 {Offline.MaxFailures} 次查询失败，熔断停写" +
-                 $"（第 {dev.BreakerTrips} 次，退避 {WriteBackoff.For(dev.BreakerTrips).TotalSeconds:0} 秒）");
+                 $"（第 {dev.BreakerTrips} 次，退避 {WriteBackoff.For(dev.BreakerTrips, Offline.BackoffCap).TotalSeconds:0} 秒）");
     }
 
     /// <summary>主动查询拿到应答 → 清零失败计数与退避档位；熔断中则提前解除（设备已回来，没有理由继续停写）。</summary>

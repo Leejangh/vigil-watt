@@ -26,18 +26,23 @@ public sealed class AsusRogPlugin : BatteryPluginBase
     /// <summary>要发查询帧，只能走 SupportsDiscoveryProbe 这条节拍，不能走纯被动那一条。</summary>
     public override bool SupportsDiscoveryProbe => true;
 
-    /// <summary>10 秒 &lt; 15 秒节拍，保证每一拍都能重探（一次探测最多 2 帧）。</summary>
-    protected override TimeSpan ProbeCooldown => TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// 2.5 秒 &lt; 15 秒节拍，每一拍都能重探；同时是"耳机接入自动切换输出"的开机探测节拍
+    /// （AudioAutoSwitch 每 2.5 秒催一轮单插件轮询，耳机关机→开机的发现延迟压到 3 秒内）。
+    /// </summary>
+    protected override TimeSpan ProbeCooldown => TimeSpan.FromSeconds(2.5);
 
     /// <summary>
     /// 有查询命令、空读即"耳机没开或没连上"，按传统查询型插件计失败。
     /// MaxFailures=2（默认 3）：耳机开关机要尽快反映到"自动切换声音输出"，多容忍一次偶发丢帧即可。
+    /// BackoffCap=5 秒：熔断退避沿用全局 30 秒起步会把下次开机确认拖到 30 秒后，封顶 5 秒才对得起秒级切换。
     /// </summary>
     protected override OfflinePolicy Offline { get; } = new()
     {
         Silence = TimeSpan.Zero,
         CountPollFailures = true,
         MaxFailures = 2,
+        BackoffCap = TimeSpan.FromSeconds(5),
     };
 
     /// <summary>同品牌其它接口（consumer/audio 控制）不带 64 字节双向厂商通道，只有它说本协议。</summary>

@@ -21,15 +21,28 @@ public static class AudioAutoSwitch
     private static string? _switchedEndpointId;
 
     /// <summary>
-    /// 耳机在用时的快速看门狗。主轮询 60 秒一拍、判离线要 2 次失败，耳机关机最久要两分钟才反映出来；
-    /// 这里每 4 秒催一轮，把"关机→切回"压到十秒级。RequestPollAsync 自带复用保护，不会堆积。
+    /// 秒级响应的两个节拍，都只催耳机所属的那一个插件（RequestPollAsync(pluginName)），别的设备不被打扰：
+    /// 在用期 1 秒一拍，两次失败即判离线 → 关机约 2 秒切回；离线期 2.5 秒一拍做在线探测 → 开机约 3 秒切过去。
+    /// RequestPollAsync 与整轮互斥且复用，不会堆积。
     /// </summary>
-    private static System.Threading.Timer? _watchdog;
+    private static System.Threading.Timer? _inUseTimer;
+    private static System.Threading.Timer? _probeTimer;
+    private static string _pluginName = "";
 
     public static void OnDeviceUpdated(DeviceStatus device, AppSettings settings)
     {
-        if (!settings.AutoSwitchAudio || string.IsNullOrWhiteSpace(settings.AutoSwitchAudioPattern)) return;
+        if (!settings.AutoSwitchAudio || string.IsNullOrWhiteSpace(settings.AutoSwitchAudioPattern))
+        {
+            StopTimers();
+            return;
+        }
         if (device.Kind != DeviceKind.Headset) return;
+
+        lock (Gate)
+        {
+            if (_pluginName.Length == 0)
+                _pluginName = device.Id.Contains(':') ? device.Id.Split(':')[0] : "AsusRog";
+        }
 
         bool online = device.IsOnline;
         bool? previous;
@@ -37,12 +50,82 @@ public static class AudioAutoSwitch
         {
             previous = _headsetOnline;
             _headsetOnline = online;
-            if (previous == online) return;   // 非翻转，或首次更新即离线：都不动
+            if (previous == online)
+            {
+                // 首次更新即离线：没有翻转，但要开始在线探测（不然开机永远等 15 秒发现节拍）
+                if (previous == false) StartProbeTimer();
+                return;
+            }
         }
 
         Log.Debug($"自动切换输出: 耳机状态翻转 Online={online}（上一态={previous?.ToString() ?? "无"}）");
-        if (online) SwitchToHeadset(settings);
-        else RestorePrevious(settings);
+        if (online)
+        {
+            StopProbeTimer();
+            SwitchToHeadset(settings);
+        }
+        else
+        {
+            StopInUseTimer();
+            RestorePrevious(settings);
+            StartProbeTimer();
+        }
+    }
+
+    private static void StopTimers()
+    {
+        StopInUseTimer();
+        StopProbeTimer();
+    }
+
+    private static void StartInUseTimer()
+    {
+        lock (Gate)
+        {
+            _inUseTimer ??= new System.Threading.Timer(_ => KickPoll(), null,
+                TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        }
+    }
+
+    private static void StopInUseTimer()
+    {
+        lock (Gate)
+        {
+            _inUseTimer?.Dispose();
+            _inUseTimer = null;
+        }
+    }
+
+    /// <summary>耳机离线期间的在线探测节拍：催一轮单插件轮询，探测成功即认领上线。</summary>
+    private static void StartProbeTimer()
+    {
+        lock (Gate)
+        {
+            _probeTimer ??= new System.Threading.Timer(_ => KickPoll(), null,
+                TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(2.5));
+        }
+    }
+
+    private static void StopProbeTimer()
+    {
+        lock (Gate)
+        {
+            _probeTimer?.Dispose();
+            _probeTimer = null;
+        }
+    }
+
+    private static void KickPoll()
+    {
+        try
+        {
+            string plugin = _pluginName.Length > 0 ? _pluginName : "AsusRog";
+            App.Services.Manager.RequestPollAsync(plugin);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"自动切换看门狗轮询失败: {ex.Message}");
+        }
     }
 
     /// <summary>切到匹配关键字的第一条端点；端点常比 HID 晚出现，重试 6 次 × 1 秒。</summary>
@@ -92,7 +175,8 @@ public static class AudioAutoSwitch
                         _switchedEndpointId = target.Id;
                     }
                     Log.Info($"自动切换输出: {current?.Name ?? "(未知)"} → {target.Name}");
-                    StartWatchdog();
+                    StopProbeTimer();
+                    StartInUseTimer();
                     return;
                 }
                 Log.Info("自动切换输出: 等了 6 秒仍没出现匹配的音频端点，放弃本轮");
@@ -108,38 +192,10 @@ public static class AudioAutoSwitch
         });
     }
 
-    /// <summary>耳机正在当输出：每 5 秒催一轮轮询，让"耳机关机"尽快被插件判成离线（2 次失败约 10 秒）。</summary>
-    private static void StartWatchdog()
-    {
-        lock (Gate)
-        {
-            _watchdog ??= new System.Threading.Timer(_ =>
-            {
-                try
-                {
-                    App.Services.Manager.RequestPollAsync();
-                }
-                catch (Exception ex)
-                {
-                    Log.Debug($"自动切换看门狗轮询失败: {ex.Message}");
-                }
-            }, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-        }
-    }
-
-    private static void StopWatchdog()
-    {
-        lock (Gate)
-        {
-            _watchdog?.Dispose();
-            _watchdog = null;
-        }
-    }
-
     /// <summary>耳机断开：切回连接耳机之前记下的那台设备（它必须还在系统里）。</summary>
     private static void RestorePrevious(AppSettings settings)
     {
-        StopWatchdog();
+        StopInUseTimer();
         if (!settings.AutoSwitchBackAudio) return;
         string? endpointId, endpointName, switchedId;
         lock (Gate)

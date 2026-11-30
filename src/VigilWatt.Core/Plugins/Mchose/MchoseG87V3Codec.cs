@@ -5,7 +5,7 @@ namespace VigilWatt.Core.Plugins.Mchose;
 /// <summary>
 /// 功 能： 迈从 G87 V3 键盘（`3837:1015`，FF80 通道）的 0x4D 帧构造与设备信息解析。
 /// 2026/11/27 23:10:00 Leejangho
-/// 帧与字段取自 M HUB 前端 WebHID 实测流量，见 docs/hardware/mchose.md G87 V3 一节。
+/// 帧与字段取自 M HUB 前端 WebHID 实测流量，见 docs/hardware/brands/mchose.md G87 V3 一节。
 /// </summary>
 public static class MchoseG87V3Codec
 {
@@ -40,8 +40,8 @@ public static class MchoseG87V3Codec
            && productId == ProductId
            && usagePage == UsagePage
            && usage == Usage
-           && inputLength >= FrameLength
-           && outputLength >= FrameLength;
+           && inputLength == FrameLength
+           && outputLength == FrameLength;
 
     /// <summary>读设备信息（含电量）。seq 由调用方递增，设备会原样回显。</summary>
     public static byte[] BuildDeviceInfoQuery(byte seq) => BuildFrame(CmdDeviceInfo, seq);
@@ -67,7 +67,7 @@ public static class MchoseG87V3Codec
 
     /// <summary>
     /// 解析 `0x0900` 应答。设备休眠或未连上时只回很短的帧，长度不足一律当无读数。
-    /// 充电位：3 = 充电中、4 = 已充满、2 = 放电；其余按未知处理。
+    /// 充电位：3 = 充电中、4 = 已充满、0/2 = 放电；其余按未知处理。
     /// </summary>
     public static bool TryParseDeviceInfo(byte[] frame, out int percent, out ChargingState charging,
         out int connectStatus)
@@ -91,7 +91,7 @@ public static class MchoseG87V3Codec
             {
                 3 => ChargingState.Charging,
                 4 => ChargingState.Full,
-                2 => ChargingState.Discharging,
+                0 or 2 => ChargingState.Discharging,
                 _ => ChargingState.Unknown,
             };
             return true;

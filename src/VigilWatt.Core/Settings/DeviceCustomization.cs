@@ -30,7 +30,7 @@ public sealed class DeviceCustomization
     public bool HasColor =>
         ColorNormal != null || ColorMid != null || ColorLow != null || ColorCharging != null;
 
-    public bool IsEmpty => Name == null && IconKind == null && !HasColor && IconImage == null;
+    public bool IsEmpty => string.IsNullOrWhiteSpace(Name) && IconKind == null && !HasColor && IconImage == null && string.IsNullOrWhiteSpace(ImageKey);
 
     /// <summary>当前状态该用哪一档颜色（十六进制串，null 表示没覆盖）；没设的档位回落到 <see cref="ColorNormal"/>。</summary>
     public string? ColorFor(int? percent, bool charging)
@@ -42,6 +42,10 @@ public sealed class DeviceCustomization
             : null;
         return specific ?? ColorNormal;
     }
+    /// <summary>产品图配色 key（如 <c>color-pink-side</c>）；null = 用清单默认色。</summary>
+    public string? ImageKey { get; set; }
+    /// <summary>改名前的设备原名：离线墓碑不带身份，只能靠它匹配产品图（device-images.md §4）。</summary>
+    public string? OriginalName { get; set; }
 }
 
 public static class DeviceCustomizationResolver
@@ -69,4 +73,9 @@ public static class DeviceCustomizationResolver
         customizations.TryGetValue(id, out var custom) && !string.IsNullOrWhiteSpace(custom.Name)
             ? custom.Name
             : fallback;
+
+    public static string? ImageKey(string id, IReadOnlyDictionary<string, DeviceCustomization> customizations) =>
+        customizations.TryGetValue(id, out var custom) && !string.IsNullOrWhiteSpace(custom.ImageKey)
+            ? custom.ImageKey
+            : null;
 }

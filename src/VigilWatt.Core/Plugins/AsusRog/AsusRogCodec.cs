@@ -3,7 +3,7 @@ namespace VigilWatt.Core.Plugins.AsusRog;
 /// <summary>
 /// 功 能： 华硕 ROG 无线耳机 0xCC 帧的构造与解析（group 0x12 读，数据从 [5] 起）。
 /// 2026/10/24 01:30:00 Leejangho
-/// 帧与字段见 docs/hardware/asus-rog.md §1。
+/// 帧与字段见 docs/hardware/brands/asus-rog.md §1。
 /// </summary>
 public static class AsusRogCodec
 {

@@ -7,7 +7,7 @@ namespace VigilWatt.Core.Tests;
 /// <summary>
 /// 功 能： MchoseG87V3Codec —— 0x0900 帧构造、回显跳过与设备信息解析。
 /// 2026/11/27 23:15:00 Leejangho
-/// 样本帧取自 M HUB 前端 WebHID 实测（3837:1015，FF80 通道），见 docs/hardware/mchose.md。
+/// 样本帧取自 M HUB 前端 WebHID 实测（3837:1015，FF80 通道），见 docs/hardware/brands/mchose.md。
 /// </summary>
 public sealed class MchoseG87V3CodecTests
 {
@@ -44,7 +44,7 @@ public sealed class MchoseG87V3CodecTests
             out int percent, out var charging, out int connect));
         Assert.Equal(89, percent);
         Assert.Equal(2, connect);                      // 2 = 2.4G 已连接
-        Assert.Equal(ChargingState.Unknown, charging);  // 应答里充电位是 0
+        Assert.Equal(ChargingState.Discharging, charging);  // 应答里充电位是 0
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public sealed class MchoseG87V3CodecTests
                      (3, ChargingState.Charging),
                      (4, ChargingState.Full),
                      (2, ChargingState.Discharging),
-                     (0, ChargingState.Unknown),
+                     (0, ChargingState.Discharging),
                      (9, ChargingState.Unknown),
                  })
         {

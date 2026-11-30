@@ -1,4 +1,5 @@
 using VigilWatt.Core.Hid;
+using VigilWatt.Core.Plugins.Asus;
 using VigilWatt.Core.Models;
 using VigilWatt.Core.Utils;
 
@@ -7,17 +8,10 @@ namespace VigilWatt.Core.Plugins.AsusRog;
 /// <summary>
 /// 功 能： 华硕 ROG 无线耳机（0B05:1AFA）插件 —— 0xCC/12 读电源与充电状态。
 /// 2026/10/24 01:30:00 Leejangho
-/// 帧与字段见 docs/hardware/asus-rog.md §1；本机 ROG DELTA II 实测。
+/// 帧与字段见 docs/hardware/brands/asus-rog.md §1；本机 ROG DELTA II 实测。
 /// </summary>
 public sealed class AsusRogPlugin : BatteryPluginBase
 {
-    public const ushort AsusVid = 0x0B05;
-
-    /// <summary>厂商集合的 usage page；本机 dongle 上是 0xFF00:0x0001。</summary>
-    private const ushort VendorUsagePage = 0xFF00;
-
-    private const int VendorReportLength = 64;
-
     public override string Name => "AsusRog";
     public override string DisplayName => "华硕";
     public override string DisplayNameEn => "ASUS";
@@ -45,14 +39,7 @@ public sealed class AsusRogPlugin : BatteryPluginBase
         BackoffCap = TimeSpan.FromSeconds(5),
     };
 
-    /// <summary>同品牌其它接口（consumer/audio 控制）不带 64 字节双向厂商通道，只有它说本协议。</summary>
-    protected override bool IsCandidate(HidDeviceInfo info)
-    {
-        if (info.VendorId != AsusVid) return false;
-        if (info.UsagePage != VendorUsagePage && info.Usage != VendorUsagePage) return false;
-        return info.InputReportLength == VendorReportLength
-            && info.OutputReportLength == VendorReportLength;
-    }
+    protected override bool IsCandidate(HidDeviceInfo info) => AsusHeadsetCodec.IsHeadsetInterface(info);
 
     protected override (string Protocol, int? Percent, ChargingState Charging)? Probe(HidDeviceHandle handle)
     {
@@ -83,7 +70,7 @@ public sealed class AsusRogPlugin : BatteryPluginBase
         => string.IsNullOrEmpty(info.Product) ? $"华硕 ({info.VidPid})" : $"华硕 {info.Product}";
 
     /// <summary>先读电源；充电位单独一条命令，读不到就留 Unknown，不影响电量。</summary>
-    private static (int Percent, ChargingState Charging)? ReadPower(HidDeviceHandle handle)
+    private (int Percent, ChargingState Charging)? ReadPower(HidDeviceHandle handle)
     {
         var data = Query(handle, AsusRogCodec.CmdPower);
         if (data == null || !AsusRogCodec.TryParsePower(data, out int percent, out _, out _)) return null;
@@ -97,10 +84,11 @@ public sealed class AsusRogPlugin : BatteryPluginBase
     }
 
     /// <summary>发一条读命令并等回显 group+command 的应答。先排空迟到帧，避免把上一条结果当本轮。</summary>
-    private static byte[]? Query(HidDeviceHandle handle, byte command)
+    private byte[]? Query(HidDeviceHandle handle, byte command)
     {
+        if (!WritesEnabled) return null;
         Drain(handle);
-        if (!handle.WriteOutput(AsusRogCodec.BuildRead(command), TimeSpan.FromMilliseconds(500))) return null;
+        if (!WritesEnabled || !handle.WriteOutput(AsusRogCodec.BuildRead(command), TimeSpan.FromMilliseconds(500))) return null;
 
         var deadline = DateTime.UtcNow + ReplyWindow;
         while (DateTime.UtcNow < deadline)

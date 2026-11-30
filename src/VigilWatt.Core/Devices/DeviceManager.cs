@@ -3,6 +3,7 @@ using VigilWatt.Core.Ble;
 using VigilWatt.Core.Hid;
 using VigilWatt.Core.Models;
 using VigilWatt.Core.Plugins;
+using VigilWatt.Core.Plugins.Asus;
 using VigilWatt.Core.Power;
 using VigilWatt.Core.Settings;
 using VigilWatt.Core.Storage;
@@ -108,10 +109,17 @@ public sealed class DeviceManager : IDisposable
         return list;
     }
 
-    /// <summary>对外可见的设备。忽略的在这里滤掉——设备页、托盘、贴片、小组件、统计页都读这个属性，一处生效。</summary>
-    public IReadOnlyCollection<DeviceStatus> Devices => _devices.Values
-        .Where(d => !IsIgnored(d.Id))
-        .OrderByDescending(d => d.IsOnline).ThenBy(d => d.DisplayName).ToList();
+    /// <summary>
+    /// 对外可见的设备。忽略的在这里滤掉——设备页、托盘、贴片、小组件、统计页都读这个属性，一处生效。
+    /// 之后按显示名做**展示去重**（<see cref="DeviceDisplayDeduplicator"/>）：
+    /// 同一只设备的多个条目（换接法/换 USB 口 → Id 变）只显示一条。
+    /// </summary>
+    public IReadOnlyCollection<DeviceStatus> Devices => DeviceDisplayDeduplicator.Dedupe(
+        _devices.Values
+            .Where(d => !IsIgnored(d.Id))
+            .OrderByDescending(d => d.IsOnline)
+            .ThenBy(d => d.DisplayName)
+            .ToList());
 
     /// <summary>忽略只影响显示与历史写入，不影响入库：条目留在 <c>_devices</c> 里，恢复后立刻可见。</summary>
     private bool IsIgnored(string id) => _settings.IgnoredDevices.ContainsKey(id);
@@ -189,10 +197,17 @@ public sealed class DeviceManager : IDisposable
                     .FirstOrDefault(p => string.Equals(p.Name, owner, StringComparison.OrdinalIgnoreCase))?.Kind
                     ?? DeviceKind.Unknown;
 
+                // 改名设备的墓碑用协议原名：历史库存的是改名后的名字，而墓碑不带 Usb/Reported 身份，
+                // 没有原名就配不上产品图（docs/project/device-images.md §4）。
+                var displayName = _settings.DeviceCustomizations.TryGetValue(stat.DeviceId, out var customization) &&
+                                  !string.IsNullOrWhiteSpace(customization.OriginalName)
+                    ? customization.OriginalName!
+                    : stat.Name;
+
                 Upsert(new DeviceStatus
                 {
                     Id = stat.DeviceId,
-                    Name = stat.Name,
+                    Name = displayName,
                     Source = SourceFromId(stat.DeviceId),
                     Kind = stat.Kind != DeviceKind.Unknown ? stat.Kind
                         : pluginKind != DeviceKind.Unknown ? pluginKind
@@ -559,6 +574,7 @@ public sealed class DeviceManager : IDisposable
         try
         {
             var hidDevices = HidDeviceScanner.Scan();
+            PrepareAsusHandover(hidDevices);
 
             // 先对所有启用的插件做"消失检测"（零写入）。不进 15 秒节拍的插件（罗技/北通/AULA/GANSS）
             // 本来要等 60 秒主轮询才拆会话，拔掉后条目一直显示在线。
@@ -580,6 +596,23 @@ public sealed class DeviceManager : IDisposable
                 foreach (var d in claimed)
                     Upsert(d);
             }
+
+            // 认领之后再半开探活：刚重连的设备由上面的 Upsert 处理，这里只捞"还在停写退避里"的。
+            // 闸门用 HasHalfOpenProbe（= 插件自己覆写了 BreakerProbeInterval），**不用上面那两个发现 flag**：
+            // 那是"要不要 15 秒重探"的意愿，与"要不要在熔断期探活"是两件事——绑在一起会让只开一半的插件静默空转（CR-108）。
+            foreach (var plugin in _plugins)
+            {
+                if (!plugin.HasHalfOpenProbe) continue;
+                if (!IsPluginEnabled(plugin)) continue;
+                try
+                {
+                    plugin.NudgeHalfOpen();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"插件 {plugin.Name} 半开探活失败", ex);
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -592,6 +625,9 @@ public sealed class DeviceManager : IDisposable
         try
         {
             var hidDevices = HidDeviceScanner.Scan();
+            if (onlyPlugin == null || onlyPlugin.Equals("AsusRog", StringComparison.OrdinalIgnoreCase)
+                || onlyPlugin.Equals("Asus", StringComparison.OrdinalIgnoreCase))
+                PrepareAsusHandover(hidDevices);
 
             var attachTasks = new List<Task<(IBatteryPlugin Plugin, IReadOnlyList<DeviceStatus> Claimed)>>();
             foreach (var plugin in _plugins)
@@ -650,6 +686,25 @@ public sealed class DeviceManager : IDisposable
         catch (Exception ex)
         {
             Log.Error("轮询周期异常", ex);
+        }
+    }
+
+    // 必须在并行认领前让旧耳机插件接管，且不触碰华硕键盘。
+    private void PrepareAsusHandover(IReadOnlyList<HidDeviceInfo> hidDevices)
+    {
+        if (IsPluginEnabledByName("AsusRog", defaultOn: false))
+        {
+            foreach (var asus in _plugins.OfType<AsusPlugin>())
+                foreach (var status in asus.ReleaseLegacyHeadsets(hidDevices))
+                    Upsert(status);
+            return;
+        }
+
+        foreach (var legacy in _plugins.Where(p => p.Name.Equals("AsusRog", StringComparison.OrdinalIgnoreCase)))
+        {
+            legacy.Detach();
+            _claims.ReleaseAll(legacy.Name);
+            DropDevicesOf(legacy.Name);
         }
     }
 
@@ -740,6 +795,10 @@ public sealed class DeviceManager : IDisposable
         var previousKind = status.Kind;
 
         bool changed = DeviceChangeDetector.HasChanged(status, snapshot);
+        // 指针遥测只影响 UI 刷新，**不参与** changed：否则 DPI 一变就写出一条电量采样
+        bool pointerChanged = DeviceChangeDetector.HasPointerChanged(status, snapshot);
+        // 连接方式同理：插拔线只该刷新徽标，不该写采样
+        bool connectionChanged = DeviceChangeDetector.HasConnectionChanged(status, snapshot);
         // 原地同步（Kind/Protocol 的"声明覆盖猜测"规则见 DeviceStatusMerger）
         DeviceStatusMerger.Apply(status, snapshot);
 
@@ -756,9 +815,9 @@ public sealed class DeviceManager : IDisposable
                 _history.Insert(DeviceCustomizationResolver.ApplyName(status, _settings.DeviceCustomizations));
             DeviceUpdated?.Invoke(status);
         }
-        else if (status.Kind != previousKind)
+        else if (pointerChanged || connectionChanged || status.Kind != previousKind)
         {
-            // 类型后解析出来（Unknown → Mouse）：电量没变也要换图标，但不写历史
+            // 类型后解析出来（Unknown → Mouse）、或只有指针遥测/连接方式变了：换图标/刷新读数，但不写历史
             DeviceUpdated?.Invoke(status);
         }
 

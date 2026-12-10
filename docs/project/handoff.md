@@ -6,7 +6,7 @@
 
 ## 1. 当前状态
 
-- 手头最新的包是 **1.4.2**（`dist/`，2026-12-11 本机打包，源提交 `11bbcbf` + 版本号与文档改动；已本机试装跑通，**未上传 Release**）。csproj `<Version>` 已同步为 **1.4.2**，与包一致。`1.4.1 → 1.4.2` 的 delta 已生成；`dist/` 里还留着 1.3.8 起的全量包，删了旧 delta 就废。上游 `1.4.0-beta.1` 只是个 tag（`c97adc3`，已合入本地），本机没有 beta 包、`dist-beta/` 不存在。`release-notes.md` 有 `## 1.4.1` 段，本次包已带上更新说明。规则见 `dev/build.md` §8；更新源 GitHub 优先、8 秒不通回退 Gitee。**上传由维护者手动完成（GitHub 主下载、Gitee 镜像），AI 只做本机打包。**
+- 手头最新的包是 **1.4.2**（`dist/`，2026-12-11 本机打包，源提交 `11bbcbf` + 版本号与文档改动；已本机试装跑通，**未上传 Release**）。csproj `<Version>` 已同步为 **1.4.2**，与包一致。`1.4.1 → 1.4.2` 的 delta 已生成；`dist/` 里还留着 1.3.8 起的全量包，删了旧 delta 就废。上游 `1.4.0-beta.1` 只是个 tag（`c97adc3`，已合入本地），本机没有 beta 包、`dist-beta/` 不存在。`release-notes.md` 有 `## 1.4.1` 段，本次包已带上更新说明。规则见 `dev/build.md` §8；更新源 GitHub 优先、8 秒不通回退 Gitee。**1.4.2 已由本人授权传到 fork 的 Release（`v1.4.2` @ `Leejangh/vigil-watt`）；作者仓库的 Release 仍由维护者手动，AI 不碰。** 这一支与上游的全部差异、实测证据与边界见 [self-use-fork.md](self-use-fork.md)。
 - **上游合并关系已补齐**（2026-12-11，`a018678`）：`-s ours` 把 `origin/dev`（`e57d11e`）记成祖先，树一个字节没动（`git diff 1553ee5 a018678` 为空）。上游那 6 个提交的内容是 `1553ee5` 手写并进来的，四项自用功能和 CR-189 叠在上头——**别再 merge 一次 dev**，否则会把这批本地改写推回上游写法；`git merge-base --is-ancestor origin/dev HEAD` 现在为真，之后只有 dev 的新提交会进来。
 - **本机已验证**：迈从 G87、迈从通用 dongle `3837:3033`、罗技 Bolt + MX Master 3S、罗技 PRO X 2、雷柏 VT3 / VT2S Air Max、北通 T9、英菲克 ZHEN / IN9、HECATE G3M Pro 升级版、ATK F1 Pro Max、VXE R1、EDIFIER W820NB、本机电池。逐台状态、默认开关与文档入口见 [support-matrix.md](../hardware/support-matrix.md)。
 - 其余机型均为贡献者真机或仅实现待验，本机未复测；不要把贡献者读数当成维护者结论。协议与验证边界见各品牌文档。

@@ -28,6 +28,7 @@
 - [device-images-remote.md](project/device-images-remote.md)：产品图远端化与按需下载（已实施）。123/R2 双源、缓存、Phase 0 门槛、同步脚本与验收。
 - [pointer-telemetry.md](project/pointer-telemetry.md)：DPI / 回报率遥测模型、来源口径与过期规则（雷柏 VT3 已接入，其余厂商后续）。
 - [experience.md](project/experience.md)：项目经验与后续规划；不维护待办。
+- [self-use-fork.md](project/self-use-fork.md)：这一支个人自用版与上游的完整差异、实测证据与已知边界；装包走 fork 的 Releases。
 - [changelog.md](project/changelog.md)：按日期记录重要改动及原因。
 - [contributions.md](project/contributions.md)：收进仓库的社区改动、贡献者和没有采纳的部分。
 - [release-notes.md](project/release-notes.md)：用户向更新日志，随安装包分发；关于页与更新确认框读它。

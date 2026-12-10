@@ -4,6 +4,8 @@
 
 > Windows 无线设备电量一览：蓝牙设备、2.4G 键鼠手柄和可选的本机电池，都能在托盘与历史记录中查看。
 
+> **这是个人自用版分支**（`release/1.4.2`）：在上游基础上加了几处日常要用的改动，安装包见 [Releases](https://github.com/Leejangh/vigil-watt/releases)。与上游的完整差异、实测证据与已知边界见 [docs/project/self-use-fork.md](docs/project/self-use-fork.md)；官方版仍在 [evren-oct/vigil-watt](https://github.com/evren-oct/vigil-watt)。
+
 ![Platform](https://img.shields.io/badge/Windows-10%2F11-0078d4) ![.NET](https://img.shields.io/badge/.NET-8-512bd4) ![License](https://img.shields.io/badge/license-MIT-green) [![Release](https://img.shields.io/github/v/release/evren-oct/vigil-watt?label=release&color=blue)](https://github.com/evren-oct/vigil-watt/releases)
 
 ## 界面预览

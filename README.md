@@ -6,6 +6,13 @@
 
 > **这是个人自用版分支**（`release/1.4.2`）：在上游基础上加了几处日常要用的改动，安装包见 [Releases](https://github.com/Leejangh/vigil-watt/releases)。与上游的完整差异、实测证据与已知边界见 [docs/project/self-use-fork.md](docs/project/self-use-fork.md)；官方版仍在 [evren-oct/vigil-watt](https://github.com/evren-oct/vigil-watt)。
 
+本分支实际界面（设备列表里三项是自定义图片图标与 2.4G 徽标；设置页里是新增的「启动时检查更新」与「设备接入时自动切换输出」）：
+
+<p align="center">
+  <img src="assets/screenshot-fork-devices.png" width="49%" alt="设备列表">
+  <img src="assets/screenshot-fork-audio.png" width="49%" alt="设置：自动切换输出">
+</p>
+
 ![Platform](https://img.shields.io/badge/Windows-10%2F11-0078d4) ![.NET](https://img.shields.io/badge/.NET-8-512bd4) ![License](https://img.shields.io/badge/license-MIT-green) [![Release](https://img.shields.io/github/v/release/evren-oct/vigil-watt?label=release&color=blue)](https://github.com/evren-oct/vigil-watt/releases)
 
 ## 界面预览

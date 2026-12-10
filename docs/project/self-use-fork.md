@@ -97,3 +97,15 @@
 - 音频切换依赖 Windows 的 `IPolicyConfigVista`（本机 Win11 build 26300 可用），别的系统版本没测。
 - Gitee 回退更新源在本仓库配置下恒失败（见 §10），即使打开检查更新也只有 GitHub 那条可能生效。
 - 上游 `README.md` 与 `DeviceDisplayDeduplicator` 在 `origin/dev` 上的写法没跟进到这一支，本分支保持它们原样，不擅自改。
+
+## 14. 截图
+
+安装版 1.4.2（`ProductVersion 1.4.2+663ca9f`）本机实拍，Win11 2560×1440 / 150% 缩放：
+
+<p align="center">
+  <img src="../../assets/screenshot-fork-devices.png" width="49%" alt="设备列表：自定义图片图标、2.4G 徽标、离线占位">
+  <img src="../../assets/screenshot-fork-audio.png" width="49%" alt="设置页：启动时检查更新、设备接入时自动切换输出">
+</p>
+
+- 左：设备列表。三项设备的图标都是自定义图片（§8），徽标 2.4G 来自 §5 的推断与雷柏/迈从插件自身上报；华硕那台当时没开机，所以显示「离线」。
+- 右：设置页。「启动时检查更新」默认关（§10），下面是 §3 的自动切换四项：要检测的设备、接上时切到、断开时切到。

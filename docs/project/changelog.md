@@ -15,6 +15,11 @@
 - **打 1.4.1 安装包（本机试装）**：`dist/` 出 1.4.1 全量/增量/Setup/Portable，`1.4.0 → 1.4.1` delta 只 patch 8 个文件；包内更新说明用新加的 `## 1.4.1` 段（1.4.0 包打包时 `release-notes.md` 还没补齐，那次包里的说明停在 3 条）。本机 `--silent` 从 1.4.0 升到 1.4.1，`%LOCALAPPDATA%\VigilWatt` 的 settings/history 未动，启动日志里不再有更新探测。未上传。
 - **耳机开机后自动切换从 30.2 秒压到约 3 秒**：耳机断电 3 次查询失败即熔断、退避 30 秒，而华硕接收器在耳机开机时**不主动上报**（`Plugins/Asus` 没有被动流），音频侧只能等第一帧 `12 07` 发出才发现——日志三次插拔都是 30.2 秒。给 `AsusPlugin` 覆写 `BreakerProbeInterval = 3 秒`（半开探活：熔断期发一帧、失败不记账不升档），代价是耳机不在时 ≈20 帧/分钟、只在熔断期。先试过"监听音频端点到达"（`DeviceWatcher` + `MediaDevice.GetAudioRenderSelector()`），实测端点节点**开机即常驻**、耳机断电不移除（`DEVPKEY_Device_LastArrivalDate` 全是上次开机时刻），永远收不到 Added，该方案已撤。见 `hardware/safety.md` §3 规则 3 ③。
 
+- **华硕耳机徽标不再显示「未知」**：`0xCC` 帧里没有连接方式字段，来源又是 HID、按规则不许兜底成 2.4G，
+  于是列表徽标一直写「未知」。新增 `AsusConnectionPolicy`：耳机那条 `0B05:1AFA` 是 2.4G 接收器的 HID 通道，
+  记 `Inferred(Wireless24G)`；键盘通道（`0x1ACE`）没核实过形态、保持空值。耳机插 USB-C 时这颗 dongle
+  是否仍应答未实测，所以标推断而不是上报。见 `hardware/brands/asus-rog.md` §5。
+
 ## 2026-12-01
 
 - **产品图下载失败会提示**：详情页顶部加 `InfoBar`，只在远端真的失败时弹一次（关联网、本机没图都不弹），带「重试」（清掉该图 5 分钟失败冷却）与「打开设置」；`DeviceImageService` 新增 `LoadAsync` 返回失败原因，原 `GetImageAsync` 语义不变。此前失败完全静默，用户分不清“下载失败”和“这台设备本来没图”。

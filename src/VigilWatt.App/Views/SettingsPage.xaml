@@ -179,6 +179,19 @@
                                   PointerEntered="SettingsRow_PointerEntered"
                                   PointerExited="SettingsRow_PointerExited">
                                 <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="启动时检查更新" Style="{StaticResource RowTitleStyle}" />
+                                    <TextBlock Text="联网查作者仓库有没有新版本；本地自用版关掉可省掉每次启动的 8 秒探测"
+                                               Style="{StaticResource RowDescStyle}" MaxWidth="460" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" x:Name="CheckUpdatesOnStartupToggle"
+                                              OnContent="开" OffContent="关"
+                                              MinWidth="0" VerticalAlignment="Center" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24" Padding="20,18" MinHeight="64"
+                                  Background="Transparent"
+                                  PointerEntered="SettingsRow_PointerEntered"
+                                  PointerExited="SettingsRow_PointerExited">
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="设备接入时自动切换输出" Style="{StaticResource RowTitleStyle}" />
                                     <TextBlock Text="指定一台设备：它接上就切到指定输出，断开就切到另一个指定输出" Style="{StaticResource RowDescStyle}" />
                                 </StackPanel>

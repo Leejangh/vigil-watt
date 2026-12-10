@@ -69,7 +69,7 @@ public sealed class AppServices : IDisposable
 public partial class App : Application
 {
     public static AppServices Services { get; private set; } = null!;
-    private static string _updateStatusMessage = "启动时检查更新";
+    private static string _updateStatusMessage = "启动时不检查更新（本地自用版）";
     public static event Action<string>? UpdateStatusChanged;
     public static string UpdateStatusMessage
     {
@@ -225,7 +225,9 @@ public partial class App : Application
             Services.TaskbarBattery = new TaskbarPillManager();
         }
 
-        _ = CheckForStartupUpdateAsync();
+        // 默认不查：本地自用版不跟作者发版走，开着每次启动都要白等 8 秒探测并记一条失败。
+        if (Services.Settings.CheckUpdatesOnStartup)
+            _ = CheckForStartupUpdateAsync();
     }
 
     private static async Task CheckForStartupUpdateAsync()

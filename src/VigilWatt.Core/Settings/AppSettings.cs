@@ -75,6 +75,9 @@ public class AppSettings
     /// 否则双击后看不到窗口，很容易被误判成"没启动起来"。</summary>
     public bool StartMinimized { get; set; } = false;
 
+    /// <summary>启动时是否联网检查更新。**默认 false**：本地自用版不跟作者发版走，开着每次启动都记一条失败。</summary>
+    public bool CheckUpdatesOnStartup { get; set; } = false;
+
     /// <summary>主窗口宽度（DIP）。启动时居中显示，尺寸沿用上次拖动后的值；&lt;=0 按 800。</summary>
     public double WindowWidth { get; set; } = 800;
 

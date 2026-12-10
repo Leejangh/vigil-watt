@@ -227,7 +227,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 1.
 
 ### 发布上传（维护者手动：GitHub 主下载，Gitee 镜像）
 
-自动更新**先读 GitHub**（`github.com/evren-oct/vigil-watt`），8 秒内不可达或报错才回退 `gitee.com/YGWG-LX/vigil-watt`。两边走的是同一套 Velopack 清单：`GiteaSource` 经 `/api/v1/repos/.../releases` 列出版本（空仓库返回 `[]`，视为无新版本），Velopack 清单与包从 Release 附件下载。Gitee Release 下载路由见[官方说明](https://blog.gitee.com/2022/08/18/update/)；`vpk pack` 产出的 `releases.win.json` 与各 `.nupkg` 由维护者手动上传到 GitHub Releases（主下载源）与 Gitee Releases（镜像备份），两处资产保持一致。**AI 不执行上传**：只负责本机 `dotnet publish` / `vpk pack`，不碰 `gh`、网页、token 或 `git push`。
+自动更新**先读 GitHub**（`github.com/evren-oct/vigil-watt`），8 秒内不可达或报错才回退 `gitee.com/YGWG-LX/vigil-watt`。两边走的是同一套 Velopack 清单：`GiteaSource` 经 `/api/v1/repos/.../releases` 列出版本（空仓库返回 `[]`，视为无新版本），Velopack 清单与包从 Release 附件下载。Gitee Release 下载路由见[官方说明](https://blog.gitee.com/2022/08/18/update/)；**但 2026-12-11 实测这条路走不通**：`https://gitee.com/api/v1/repos/YGWG-LX/vigil-watt/releases` 返回 401，官方现行接口是 `/api/v5`（200）——即 Gitee 回退源当前恒失败，只是 GitHub 那侧也常因匿名限流 403，两边一起不可用时表现成“自动更新失效”。本地自用版因此默认不查（`AppSettings.CheckUpdatesOnStartup = false`，设置页「启动时检查更新」）；`vpk pack` 产出的 `releases.win.json` 与各 `.nupkg` 由维护者手动上传到 GitHub Releases（主下载源）与 Gitee Releases（镜像备份），两处资产保持一致。**AI 不执行上传**：只负责本机 `dotnet publish` / `vpk pack`，不碰 `gh`、网页、token 或 `git push`。
 
 **一次性配置**：Gitee 个人访问令牌（需仓库写权限）。脚本只认两种来源：`-Token` 参数，或 `GITEE_TOKEN` 环境变量——**它不会自己去读令牌文件**。本机的令牌在仓库根 `.vpk-gitee-token`（已 gitignore），所以要先把它读进环境变量再跑脚本：
 

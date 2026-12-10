@@ -90,6 +90,7 @@ public sealed partial class SettingsPage : Page
         RetentionBox.Value = s.HistoryRetentionDays;
         StartMinimizedToggle.IsOn = s.StartMinimized;
         AutostartToggle.IsOn = AutostartService.IsEnabled();
+        CheckUpdatesOnStartupToggle.IsOn = s.CheckUpdatesOnStartup;
         AutoSwitchAudioToggle.IsOn = s.AutoSwitchAudio;
         SyncAutoSwitchCombos(s);
         WidgetToggle.IsOn = s.WidgetEnabled;
@@ -1119,6 +1120,7 @@ public sealed partial class SettingsPage : Page
         s.HistoryRetentionDays = (int)RetentionBox.Value;
         s.StartMinimized = StartMinimizedToggle.IsOn;
         s.Autostart = AutostartToggle.IsOn;
+        s.CheckUpdatesOnStartup = CheckUpdatesOnStartupToggle.IsOn;
         s.AutoSwitchAudio = AutoSwitchAudioToggle.IsOn;
         (s.AutoSwitchTriggerDeviceId, s.AutoSwitchTriggerDeviceName) =
             SelectedCombo(AutoSwitchTriggerCombo, _autoTriggerLabels);

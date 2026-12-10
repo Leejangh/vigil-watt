@@ -8,7 +8,12 @@
 
 ## 2026-12-11
 
+- **启动时检查更新改成设置项、默认关**：本地自用版不跟作者发版走。这条链路本身也是坏的——Velopack 的 `GiteaSource` 打 Gitea 的 `/api/v1/repos/...`，而 Gitee 官方接口是 `/api/v5`（实测前者 401、后者 200），GitHub 匿名 60 次/小时一打满就 403，于是每次启动都白等 8 秒探测再记两条失败。设置页「提醒」组新增「启动时检查更新」（`AppSettings.CheckUpdatesOnStartup`，默认 false）；关于页「检查更新」按钮保留，手动点仍会走 GitHub。
 - **产品图双源都失败时保留各自原因与失败种类**：原来两源失败一律返回「两个源都不可用」，把「123/R2 返回的不是图片」这类可诊断信息丢掉（`N4_HTML即使200也拒绝` 因此长期红）。现按源顺序拼接各源 Error，并新增 `DeviceImageFailureKind`——判断分支看种类、不再匹配中文串，`http://` 源也从「地址非法」里单列出来。单源路径文案不变；见 BACKLOG CR-189（已关闭）。
+- **补记上游 `origin/dev` 的合并关系**：上一轮的 `1553ee5` 是把那 6 个提交的内容手写进来的，历史里没有 merge 记录，`e57d11e` 不是祖先——下次拉 dev 会在同一批 14 个文件（`MainWindow.xaml.cs`、`DeviceIconPresenter.cs`、`TaskbarPillRenderer.cs`、`DeviceImageDownloader.cs`、`docs/INDEX.md` 等）上重复冲突一遍。这次用 `-s ours` 只补关系不取上游写法，树前后一致（`git diff 1553ee5 a018678` 为空），四项自用功能与 CR-189 都留着。本机操作，未推送。
+- **打 1.4.0 安装包并本机试装**：csproj `<Version>` 从 1.3.7 提到 1.4.0（代码内容就是上游 1.4.0，版本号终于对齐），`dist/` 出 1.4.0 全量/增量/Setup/Portable，带上 `release-notes.md` 的 1.4.0 段。本机 `--silent` 装过、装到的是 1.4.0、数据目录未被清、四项自用功能与 N4 修复都在跑。未上传。
+- **打 1.4.1 安装包（本机试装）**：`dist/` 出 1.4.1 全量/增量/Setup/Portable，`1.4.0 → 1.4.1` delta 只 patch 8 个文件；包内更新说明用新加的 `## 1.4.1` 段（1.4.0 包打包时 `release-notes.md` 还没补齐，那次包里的说明停在 3 条）。本机 `--silent` 从 1.4.0 升到 1.4.1，`%LOCALAPPDATA%\VigilWatt` 的 settings/history 未动，启动日志里不再有更新探测。未上传。
+- **耳机开机后自动切换从 30.2 秒压到约 3 秒**：耳机断电 3 次查询失败即熔断、退避 30 秒，而华硕接收器在耳机开机时**不主动上报**（`Plugins/Asus` 没有被动流），音频侧只能等第一帧 `12 07` 发出才发现——日志三次插拔都是 30.2 秒。给 `AsusPlugin` 覆写 `BreakerProbeInterval = 3 秒`（半开探活：熔断期发一帧、失败不记账不升档），代价是耳机不在时 ≈20 帧/分钟、只在熔断期。先试过"监听音频端点到达"（`DeviceWatcher` + `MediaDevice.GetAudioRenderSelector()`），实测端点节点**开机即常驻**、耳机断电不移除（`DEVPKEY_Device_LastArrivalDate` 全是上次开机时刻），永远收不到 Added，该方案已撤。见 `hardware/safety.md` §3 规则 3 ③。
 
 ## 2026-12-01
 

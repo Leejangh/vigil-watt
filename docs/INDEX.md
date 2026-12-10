@@ -19,7 +19,7 @@
 
 | 文档 | 标题 | 状态 | 最后提交 |
 |---|---|---|---|
-| [build.md](dev/build.md) | 构建与环境坑 | — | 2026-12-10 |
+| [build.md](dev/build.md) | 构建与环境坑 | — | 2026-12-11 |
 | [comment-style.md](dev/comment-style.md) | 注释规范 | — | 2026-11-30 |
 | [logging.md](dev/logging.md) | 日志设计 | 已实施（2026-10-09 起；2026-10-10 改为按日分文件） | 2026-10-24 |
 | [monitor-identity.md](dev/monitor-identity.md) | 显示器身份与名称（任务栏贴片选屏） | — | 2026-11-30 |
@@ -41,7 +41,7 @@
 | [04-widget.md](dev/runtime-pitfalls/04-widget.md) | 运行时坑 · 桌面小组件 | — | 2026-12-10 |
 | [05-taskbar-pill.md](dev/runtime-pitfalls/05-taskbar-pill.md) | 运行时坑 · 任务栏电量贴片 | — | 2026-12-10 |
 | [06-runtime-env.md](dev/runtime-pitfalls/06-runtime-env.md) | 运行时坑 · 构建与运行环境 | — | 2026-12-10 |
-| [07-device-state.md](dev/runtime-pitfalls/07-device-state.md) | 运行时坑 · 设备状态与内存 | — | 2026-12-10 |
+| [07-device-state.md](dev/runtime-pitfalls/07-device-state.md) | 运行时坑 · 设备状态与内存 | — | 2026-12-11 |
 
 ## hardware
 
@@ -52,7 +52,7 @@
 | [keychron.md](hardware/keychron.md) | Keychron Ultra-Link 8K (VID_3434) —— ❌ 本机固件无电量通道，不再投入 | — | 2026-11-30 |
 | [protocols.md](hardware/protocols.md) | 2.4G 协议手册（索引） | — | 2026-11-30 |
 | [README.md](hardware/README.md) | 硬件协议文档 | — | 2026-11-30 |
-| [safety.md](hardware/safety.md) | 硬件安全规则（必读） | — | 2026-11-30 |
+| [safety.md](hardware/safety.md) | 硬件安全规则（必读） | — | 2026-12-11 |
 | [sources.md](hardware/sources.md) | 协议与实现来源索引 | — | 2026-12-10 |
 | [support-matrix.md](hardware/support-matrix.md) | 设备支持矩阵 | — | 2026-11-30 |
 
@@ -60,8 +60,8 @@
 
 | 文档 | 标题 | 状态 | 最后提交 |
 |---|---|---|---|
-| [asus-rog.md](hardware/brands/asus-rog.md) | ROG Strix Scope II 96 Wireless / Omni | — | 2026-11-30 |
-| [atk.md](hardware/brands/atk.md) | ATK / VXE 2.4G 电量（接收器 VID_373B） | — | 2026-11-30 |
+| [asus-rog.md](hardware/brands/asus-rog.md) | ROG Strix Scope II 96 Wireless / Omni | — | 2026-12-11 |
+| [atk.md](hardware/brands/atk.md) | ATK / VXE 2.4G 电量（接收器 VID_373B） | — | 2026-12-11 |
 | [aula.md](hardware/brands/aula.md) | AULA 键盘电量协议 | — | 2026-11-30 |
 | [betop.md](hardware/brands/betop.md) | 北通手柄 BETOP（接收器 20BC / 20DD） | — | 2026-11-30 |
 | [cherry.md](hardware/brands/cherry.md) | CHERRY PIXIU75（dongle 046A:01E4 / 有线 046A:01E2） | — | 2026-11-30 |
@@ -124,9 +124,9 @@
 | [device-images-remote.md](project/device-images-remote.md) | 产品图远端化与按需下载 | 已实施（2026-11-30）；当前 R2 单源，123 直链空间暂不启用；R2 地址已填并抽样验证 | 2026-12-10 |
 | [device-images.md](project/device-images.md) | 设备产品图接入 | — | 2026-12-10 |
 | [experience.md](project/experience.md) | 项目经验 | 经验附录，不是规则 | 2026-11-30 |
-| [handoff.md](project/handoff.md) | 会话交接（给下一个 AI / 未来的自己） | — | 2026-12-10 |
+| [handoff.md](project/handoff.md) | 会话交接（给下一个 AI / 未来的自己） | — | 2026-12-11 |
 | [pointer-telemetry.md](project/pointer-telemetry.md) | 指针遥测（DPI / 回报率） | — | 2026-11-30 |
-| [release-notes.md](project/release-notes.md) | 更新日志（用户向） | — | 2026-12-10 |
+| [release-notes.md](project/release-notes.md) | 更新日志（用户向） | — | 2026-12-11 |
 
 ## project/archive
 

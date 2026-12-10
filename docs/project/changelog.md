@@ -19,6 +19,7 @@
   于是列表徽标一直写「未知」。新增 `AsusConnectionPolicy`：耳机那条 `0B05:1AFA` 是 2.4G 接收器的 HID 通道，
   记 `Inferred(Wireless24G)`；键盘通道（`0x1ACE`）没核实过形态、保持空值。耳机插 USB-C 时这颗 dongle
   是否仍应答未实测，所以标推断而不是上报。见 `hardware/brands/asus-rog.md` §5。
+- **华硕耳机的 USB-C 接线实测**：插线那一秒 PnP 新到 `USB\VID_0B05&PID_1B5F`（自述 `Airoha Headset Gaming`，只有两列 HID、没有音频节点），与 2.4G dongle `1AFA` 并存——「有线是不是同一个 PID」的答案是否定的，声音仍走 dongle；该 PID 不在 `KnownProductIds`，扫描到但不认领。插线 + 耳机开机期间 dongle 照常应答（认领 44% → 45% → 46%，无熔断），所以徽标那条 2.4G 推断在插线状态下也成立。见 `hardware/brands/asus-rog.md` §5。
 - **打 1.4.2 安装包（本机试装）**：`dist/` 出 1.4.2 全量/增量/Setup/Portable，`1.4.1 → 1.4.2` delta 带上半开探活 3 秒与华硕徽标两处；包内更新说明用新加的 `## 1.4.2` 段。本机 `--silent` 从 1.4.1 升到 1.4.2。未上传。
 
 ## 2026-12-01

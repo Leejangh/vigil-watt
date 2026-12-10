@@ -106,4 +106,31 @@ public sealed class DeviceDisplayDeduplicatorTests
 
         Assert.Equal(new[] { "a", "b", "c" }, result.Select(d => d.Id));
     }
+
+    [Fact]
+    public void MixedGroupsKeepGroupOrderAndAllOnlineEntries()
+    {
+        var list = new List<DeviceStatus>
+        {
+            Dev("a-offline", "A", false),
+            Dev("b-old", "B", false, 20),
+            Dev("a-online-1", "a", true),
+            Dev("b-new", "b", false, 1),
+            Dev("a-online-2", "A", true),
+        };
+
+        var result = DeviceDisplayDeduplicator.Dedupe(list);
+
+        Assert.Equal(new[] { "a-online-1", "a-online-2", "b-new" }, result.Select(d => d.Id));
+    }
+
+    [Fact]
+    public void OfflineEntriesWithEqualTimestampsKeepFirst()
+    {
+        var first = Dev("first", "A", false);
+        var second = Dev("second", "A", false);
+        second.LastUpdated = first.LastUpdated;
+
+        Assert.Equal("first", Assert.Single(DeviceDisplayDeduplicator.Dedupe(new[] { first, second })).Id);
+    }
 }

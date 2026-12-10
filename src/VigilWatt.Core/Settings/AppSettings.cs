@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using VigilWatt.Core.Media;
 using VigilWatt.Core.Models;
 using VigilWatt.Core.Utils;
 
@@ -145,7 +146,6 @@ public class AppSettings
         ["Lingbao"] = false,    // 凌豹：M5PRO Max 的 feature 查询与 K98 的会话帧都要写，默认关闭（lingbao.md §1 §2）
         ["Vgn"] = false,        // VGN 蜻蜓：kc2 配置帧 / y2 电量查询都要写帧，默认关闭（vgn.md）
         ["Haute42Gaming"] = false, // Haute42 Adapter 4DS：只读 feature，零写入，默认关闭（haute42.md）
-        ["AsusRog"] = false,    // 华硕 ROG 耳机（0B05:1AFA）：0xCC 读命令才拿到电量与充电位，要写帧，默认关闭（asus-headset.md §4）
         ["Mojhon"] = false,     // 墨将烈风2 手柄：发 A5 帧读寄存器 0x04 取电量，要写帧，默认关闭（mojhon.md §6）
         ["Flydigi"] = false,  // 飞智 APEX5：发官方同款心跳（帧出自官方 service_log），会写，默认关闭（flydigi.md §2）
         ["Langtu"] = true,      // 狼途 T98：只听 2.4G 接收器主动推的状态帧，零写入，默认开启（langtu.md §1）
@@ -155,6 +155,12 @@ public class AppSettings
     /// <summary>是否把本机（笔记本）电池也纳入监控。默认关闭——它是"另一类设备"，不像外设那样需要盯着，用户明确要时才开（见设置页「监控本机电量」）。
     /// 注意：纯 bool，老 settings.json 缺该字段时反序列化直接用属性默认值 false，不需要像 <see cref="PluginEnabled"/> 那样手动补键。</summary>
     public bool MonitorSystemBattery { get; set; } = false;
+
+    /// <summary>是否允许联网下载产品图。关闭后只使用本地用户图与已有缓存，不发任何图片请求。</summary>
+    public bool DeviceImagesOnline { get; set; } = true;
+
+    /// <summary>产品图来源偏好。取值见 <see cref="DeviceImageSourceModes"/>：Auto / Domestic / Overseas；未知值按 Auto。</summary>
+    public string DeviceImageSourceMode { get; set; } = DeviceImageSourceModes.Auto;
 
     public Dictionary<string, DeviceCustomization> DeviceCustomizations { get; set; } = new();
 
@@ -216,6 +222,7 @@ public class AppSettings
             _cached.BlockedDevices ??= new ConcurrentDictionary<string, BlockedDevice>();
             _cached.DismissedDevices ??= new ConcurrentDictionary<string, long>();
             _cached.IgnoredDevices ??= new ConcurrentDictionary<string, IgnoredDevice>();
+            _cached.DeviceImageSourceMode = DeviceImageSourceModes.Normalize(_cached.DeviceImageSourceMode);
 
             // 老 settings.json 缺新插件的开关键时补默认值：反序列化会用 JSON 里的字典**整体替换**默认字典，
             // 缺键的插件会被 DeviceManager/设置页的 TryGetValue 判成"关闭"，新增插件（如 Betop）装上去默认不工作、用户还以为是功能没实现。
@@ -227,6 +234,9 @@ public class AppSettings
                 foreach (var (name, on) in defaults.PluginEnabled)
                     _cached.PluginEnabled.TryAdd(name, on);
 
+            // 插件改名的迁移要赶在下面的"丢弃未知键"之前：AsusRog 已并进 Asus，旧键会被当成遗留键删掉。
+            MigrateRenamedPlugins(_cached);
+
             // 反向清理：插件被删掉后遗留的键（如已删除的 Elan 插件）留在配置里只会误导人以为它还在。
             // 默认表就是"当前存在的插件"的唯一清单，不在这张表里的键一律丢弃；下次保存时从 settings.json 消失。
             // 对降级场景无害：老版本会按自己的默认表重新补键。
@@ -236,6 +246,44 @@ public class AppSettings
                     _cached.PluginEnabled.Remove(stale);
 
             return _cached;
+        }
+    }
+
+    /// <summary>
+    /// 插件改名后的配置迁移：本分支曾把华硕耳机放在独立的 <c>AsusRog</c> 插件里，上游把耳机并进了
+    /// <c>Asus</c>（PR #75）。设备 Id 前缀随之由 <c>asusrog:</c> 变成 <c>asus:</c>，不迁移的话插件开关、
+    /// 自定义图片图标、屏蔽/忽略名单与音频自动切换的触发设备全部对不上——用户看到的是"升级后设置全丢了"。
+    /// 只认旧前缀，重复执行无副作用。
+    /// </summary>
+    /// <remarks>公开是为了让单测直接喂一份配置验证迁移结果（Load 里读的是真实磁盘路径，测不动）。</remarks>
+    public static void MigrateRenamedPlugins(AppSettings settings)
+    {
+        const string oldPrefix = "asusrog:";
+        const string newPrefix = "asus:";
+
+        // 旧开关是用户真开过的，以它为准覆盖上游新增的 Asus 默认值（缺键时上面的合并循环刚补成 false）。
+        if (settings.PluginEnabled != null && settings.PluginEnabled.TryGetValue("AsusRog", out var legacyEnabled))
+            settings.PluginEnabled["Asus"] = legacyEnabled;
+
+        if (settings.AutoSwitchTriggerDeviceId.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase))
+            settings.AutoSwitchTriggerDeviceId = newPrefix + settings.AutoSwitchTriggerDeviceId[oldPrefix.Length..];
+
+        MigrateKeys(settings.DeviceCustomizations, oldPrefix, newPrefix);
+        MigrateKeys(settings.BlockedDevices, oldPrefix, newPrefix);
+        MigrateKeys(settings.DismissedDevices, oldPrefix, newPrefix);
+        MigrateKeys(settings.IgnoredDevices, oldPrefix, newPrefix);
+    }
+
+    /// <summary>把字典里以 <paramref name="oldPrefix"/> 开头的键改成新前缀（内部用）。新旧键撞车时以旧键的值覆盖：
+    /// 旧键才是用户当前在用的那台设备，新键通常是本次升级刚生成、还没有任何用户设置。</summary>
+    private static void MigrateKeys<T>(IDictionary<string, T> map, string oldPrefix, string newPrefix)
+    {
+        if (map.Count == 0) return;
+        foreach (var key in map.Keys.Where(k => k.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            var value = map[key];
+            map.Remove(key);
+            map[newPrefix + key[oldPrefix.Length..]] = value;
         }
     }
 

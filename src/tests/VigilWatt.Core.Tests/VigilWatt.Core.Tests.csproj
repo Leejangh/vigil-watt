@@ -94,7 +94,6 @@
     <Compile Include="..\..\VigilWatt.Core\Plugins\Rapoo\RapooDeviceIdentity.cs" />
     <Compile Include="..\..\VigilWatt.Core\Plugins\Cherry\CherryCodec.cs" />
     <Compile Include="..\..\VigilWatt.Core\Plugins\Pulsar\PulsarCodec.cs" />
-    <Compile Include="..\..\VigilWatt.Core\Plugins\AsusRog\AsusRogCodec.cs" />
     <Compile Include="..\..\VigilWatt.Core\Plugins\Hecate\HecateCodec.cs" />
     <Compile Include="..\..\VigilWatt.Core\Plugins\Delux\DeluxCodec.cs" />
     <Compile Include="..\..\VigilWatt.Core\Plugins\Delux\DockChargeFilter.cs" />
@@ -157,6 +156,9 @@
     <Compile Include="..\..\VigilWatt.Core\Models\ChargingStateMap.cs" />
     <!-- 设备图片包清单是纯文件/JSON 逻辑（零 WinRT），型号匹配与路径越界必须能在单测里钉住 -->
     <Compile Include="..\..\VigilWatt.Core\Media\DeviceImageCatalog.cs" />
+    <Compile Include="..\..\VigilWatt.Core\Media\DeviceImageSourceMode.cs" />
+    <Compile Include="..\..\VigilWatt.Core\Media\DeviceImageSources.cs" />
+    <Compile Include="..\..\VigilWatt.Core\Media\DeviceImageDownloader.cs" />
     <Compile Include="..\..\VigilWatt.Core\Devices\DeviceStatusMerger.cs" />
     <Compile Include="..\..\VigilWatt.Core\Devices\DeviceChangeDetector.cs" />
     <!-- 删除设备后的"该不该收这条上报"判定：黑名单/删除标记四种组合，写错就是删了又复活 -->
@@ -242,16 +244,5 @@
       <LogicalName>VigilWatt.Core.Plugins.Logitech.logitech-hidpp.json</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
-
-  <!-- 工作区目录带 Low 完整性标签，NuGet 拷出的 testhost.exe 会继承它；testhost 启动后要
-       OpenProcess 父进程，Low IL 会被拒绝。每次构建提回 Medium，见 docs/dev/build.md §0。 -->
-  <Target Name="RestoreTestHostIntegrityLevel" AfterTargets="Build" Condition="'$(OS)' == 'Windows_NT'">
-    <Exec Condition="Exists('$(TargetDir)testhost.exe')"
-          Command="icacls &quot;$(TargetDir)testhost.exe&quot; /setintegritylevel Medium"
-          ContinueOnError="true" />
-    <Exec Condition="Exists('$(TargetDir)testhost.x86.exe')"
-          Command="icacls &quot;$(TargetDir)testhost.x86.exe&quot; /setintegritylevel Medium"
-          ContinueOnError="true" />
-  </Target>
 
 </Project>

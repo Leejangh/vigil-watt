@@ -28,14 +28,21 @@ public static class DeviceDisplayDeduplicator
         var result = new List<DeviceStatus>(list.Count);
         foreach (var group in list.GroupBy(d => d.DisplayName, StringComparer.OrdinalIgnoreCase))
         {
-            var online = group.Where(d => d.IsOnline).ToList();
-            if (online.Count > 0)
+            DeviceStatus? latestOffline = null;
+            bool hasOnline = false;
+            foreach (var device in group)
             {
-                result.AddRange(online);
-                continue;
+                if (device.IsOnline)
+                {
+                    result.Add(device);
+                    hasOnline = true;
+                }
+                else if (latestOffline == null || device.LastUpdated > latestOffline.LastUpdated)
+                {
+                    latestOffline = device;
+                }
             }
-            // 全离线：留 LastUpdated 最新的一条（入参顺序不稳定，显式取 max）
-            result.Add(group.OrderByDescending(d => d.LastUpdated).First());
+            if (!hasOnline && latestOffline != null) result.Add(latestOffline);
         }
         return result;
     }

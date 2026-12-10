@@ -21,18 +21,7 @@ public sealed class AsusPlugin : BatteryPluginBase
     protected override bool IsCandidate(HidDeviceInfo info) =>
         AsusKeyboardCodec.IsKeyboardInterface(info.VendorId, info.ProductId, info.UsagePage,
             info.Usage, info.InputReportLength, info.OutputReportLength, info.OutputReportId, info.DevicePath)
-        || AsusHeadsetCodec.UseUpstreamHeadset(info, IsWritesEnabled("AsusRog"));
-
-    // 开启旧插件后先释放已持有的耳机接口，避免认领顺序改变旧设备 ID。
-    protected override IReadOnlyCollection<string> SkipPathsForThisPass(IReadOnlyList<HidDeviceInfo> availableDevices) =>
-        IsWritesEnabled("AsusRog")
-            ? availableDevices.Where(AsusHeadsetCodec.IsHeadsetInterface).Select(x => x.DevicePath).ToArray()
-            : Array.Empty<string>();
-
-    protected override bool ReportSkippedDevicesOffline => true;
-
-    public IReadOnlyList<DeviceStatus> ReleaseLegacyHeadsets(IReadOnlyList<HidDeviceInfo> availableDevices) =>
-        ReleasePaths(SkipPathsForThisPass(availableDevices));
+        || AsusHeadsetCodec.IsHeadsetInterface(info);
 
     protected override (string Protocol, int? Percent, ChargingState Charging)? Probe(HidDeviceHandle handle)
     {
@@ -135,12 +124,10 @@ public sealed class AsusPlugin : BatteryPluginBase
 
     private byte[]? Query(HidDeviceHandle handle, byte[] request, Func<byte[], bool> matches)
     {
-        bool MayWrite() => WritesEnabled && (!AsusHeadsetCodec.IsHeadsetInterface(handle.Info)
-            || !IsWritesEnabled("AsusRog"));
-        if (!MayWrite()) return null;
+        if (!WritesEnabled) return null;
         for (int i = 0; i < 8; i++)
             if (handle.ReadInput(TimeSpan.FromMilliseconds(1)) == null) break;
-        if (!MayWrite() || !handle.WriteOutput(request, TimeSpan.FromMilliseconds(500))) return null;
+        if (!WritesEnabled || !handle.WriteOutput(request, TimeSpan.FromMilliseconds(500))) return null;
         var until = DateTime.UtcNow.AddMilliseconds(700);
         while (DateTime.UtcNow < until)
         {

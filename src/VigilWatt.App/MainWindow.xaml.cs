@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
+using Microsoft.UI.Xaml.Media.Animation;
 
 namespace VigilWatt.App;
 /// <summary>
@@ -27,6 +28,7 @@ public sealed partial class MainWindow : Window
 
     private readonly IntPtr _hwnd;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _saveSizeTimer;
+    private bool _firstNavigation = true;
 
     public MainWindow()
     {
@@ -35,7 +37,8 @@ public sealed partial class MainWindow : Window
         Title = "VigilWatt";
         AppWindow.Title = "VigilWatt";
         ApplyWindowIcon();
-        // 尺寸记在设置里（DIP），位置每次启动都居中主屏 —— 交给系统的默认位置会逐次偏移
+        VersionHeader.Content = $"v{GetType().Assembly.GetName().Version?.ToString(3) ?? "—"}";
+        // 尺寸记在设置里（DIP），位置每次启动都居中到记住的那块屏 —— 交给系统的默认位置会逐次偏移
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         PlaceCentered(LoadSavedWidth(), LoadSavedHeight());
         HookSizePersistence();
@@ -80,15 +83,20 @@ public sealed partial class MainWindow : Window
         => Math.Clamp(App.Services.Settings.WindowHeight is > 0 ? App.Services.Settings.WindowHeight : 600,
             MinWindowHeight, 10000);
 
-    /// <summary>按 DIP 尺寸换算成物理像素，居中到记住的那块屏；那块屏不在就回落主屏。</summary>
+    /// <summary>
+    /// 按 DIP 尺寸换算成物理像素，居中到记住的那块屏；那块屏不在就回落主屏。
+    /// ⚠ 缩放比例必须问**目标屏幕**（MonitorCatalog.DpiScaleOf），不能问窗口：本方法在构造函数里跑，
+    /// 那时窗口还没落到那块屏上，GetDpiForWindow 返回 96 —— 1000 DIP 被当成 1000 物理像素，
+    /// 窗口每次启动缩水 1/scale，缩完的尺寸又被 SaveWindowSize 写回设置，于是越开越小。
+    /// </summary>
     private void PlaceCentered(double widthDip, double heightDip)
     {
-        double scale = GetDpiForWindow(_hwnd) / 96.0;
-        if (scale <= 0) scale = 1;
         var target = MonitorSelection.Resolve(MonitorCatalog.AllScreens(),
             App.Services.Settings.WindowScreen, out string note);
         if (note.Length > 0) Log.Info($"主窗口: {note}");
         var work = target?.WorkArea ?? new PixelRect(0, 0, 1920, 1080);
+        double scale = target is { } screen ? MonitorCatalog.DpiScaleOf(screen) : 1.0;
+        if (scale <= 0) scale = 1;
 
         int width = Math.Min((int)(widthDip * scale), work.Width);
         int height = Math.Min((int)(heightDip * scale), work.Height);
@@ -139,6 +147,19 @@ public sealed partial class MainWindow : Window
             settings.WindowHeight = Math.Max(MinWindowHeight, Math.Round(size.Height / scale));
         }
         settings.Save();
+    }
+
+    /// <summary>从其它页面跳设置页：走 NavigationView 选中项，左侧高亮才不会和内容对不上。</summary>
+    public void ShowSettings()
+    {
+        foreach (var item in Nav.MenuItems)
+        {
+            if (item is NavigationViewItem { Tag: "settings" } target)
+            {
+                Nav.SelectedItem = target;
+                return;
+            }
+        }
     }
 
     /// <summary>
@@ -226,7 +247,7 @@ public sealed partial class MainWindow : Window
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (sender.SelectedItem is not NavigationViewItem item || item.Tag is not string tag) return;
-        ContentFrame.Navigate(tag switch
+        var page = tag switch
         {
             "devices" => typeof(DevicesPage),
             "stats" => typeof(StatsPage),
@@ -235,7 +256,11 @@ public sealed partial class MainWindow : Window
             "settings" => typeof(SettingsPage),
             "about" => typeof(AboutPage),
             _ => typeof(DevicesPage),
-        });
+        };
+        // 首屏不播转场：缓存页复用后切页才淡入，避免启动时闪一下。
+        var transition = _firstNavigation ? null : new EntranceNavigationTransitionInfo();
+        _firstNavigation = false;
+        ContentFrame.Navigate(page, null, transition);
         // 各页都已 NavigationCacheMode.Required 常驻，BackStack 只剩无界累积的簿记（CR-65）
         ContentFrame.BackStack.Clear();
     }

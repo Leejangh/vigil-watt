@@ -100,7 +100,7 @@ public class AsusHeadsetCodecTests
     [InlineData(0x0B05, 0x1AFA, 0xFF00, 1, 64, 63, 0xCC, false)]
     [InlineData(0x0B05, 0x1AFA, 0xFF00, 1, 64, 64, 2, false)]
     [InlineData(0x0B05, 0x1AFA, 0xFF00, 1, 64, 64, -1, false)]
-    public void SharedFingerprintAndLegacyPriority(int vid, int pid, int page, int usage,
+    public void SharedFingerprintIsRecognised(int vid, int pid, int page, int usage,
         int input, int output, int reportId, bool expected)
     {
         var info = new HidDeviceInfo
@@ -110,8 +110,6 @@ public class AsusHeadsetCodecTests
             OutputReportLength = (ushort)output, OutputReportId = reportId < 0 ? null : (byte)reportId,
         };
         Assert.Equal(expected, AsusHeadsetCodec.IsHeadsetInterface(info));
-        Assert.Equal(expected, AsusHeadsetCodec.UseUpstreamHeadset(info, false));
-        Assert.False(AsusHeadsetCodec.UseUpstreamHeadset(info, true));
     }
 
     [Fact]

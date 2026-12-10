@@ -7,6 +7,7 @@
 
 | 编号 | 结论 |
 |---|---|
+| CR-162 | 2026-11-30 已实施：manifest 内置、PNG 走 123/R2 双源按需下载，缓存按版本隔离；Release 不再带 25.8 MB 图片。 |
 | CR-72 | issue #11 已关闭，按 2026-11-24 口径随 Issue 关闭；断电死锁现象未单独修复，不再单列。 |
 | CR-107 | issue #67 已关闭；显示配置切换导致贴片重叠已由 `b3006fa` 的四道防线收口，残留单点成因不再跟踪。 |
 | CR-123 | issue #41 已关闭；三个子问题未单独修复，按口径随 Issue 关闭。 |
@@ -117,3 +118,6 @@
 | CR-147 | `"qhw-push"` 不再进设备协议名：协议名统一记 `qhw`，"只拿到被动推送"另记在 `_pushOnly`（按路径）。`PollDevice` / `TryParsePassiveInput` 改查显式状态，UI 副标题也不会再显示内部标记 |
 | CR-148 | `capabilities` 写在设备 `override` 里会被静默丢弃：它先深合并进协议对象，再在 `ProtocolDto` 反序列化时丢掉（`ProtocolDto` 没有该字段）。已在 `ReadDevices` 合并前拒绝，报错带 `VID:PID` 与完整字段路径（含嵌套对象与数组元素），`map` / `mapValue` 的取值表不参与扫描；设备条目顶层 `capabilities` 与现有 7 条 `passive.fields` override 不受影响。回归见 `ProtocolSpecLoaderTests.LoadFromJson_Override*`，规则见 `dev/protocol-json.md` §2.1 |
 | CR-143 | 2026-11-08 复核：**合并 `qhw` / `mouse-k7` 后问题已消失**。`Claim0x4D` 恒返回协议名 `mchose-0x4d`，插件里已没有任何路径产出 `qhw`，而 `ResolveKind` 把 `mchose-0x4d` 映射到 `DeviceKind.Mouse`；只剩 `cz-block` 落 `Keyboard`，那批是 CZ 族键盘，本就正确。**无需再缓存 `DeviceKind`** |
+| CR-180 | **已修（2026-11-27）**：不是修好 `icacls`，而是**删除**它。两个 post-build 目标（`RestoreExeIntegrityLevel` / `RestoreTestHostIntegrityLevel`）与 `run-app.ps1` 里的同类调用全部移除——它们写 SACL 强制标签需要 `WRITE_OWNER`，普通终端只有 `Modify`，恒失败（退出码 5），真出事时只留 `MSB3075` 警告而不能修复，属净负收益噪音。当前工作区路径（`D:\project-personal\vigil-watt`）全链路无强制标签，exe 默认 Medium，前提不成立。遇 Low IL 改由维护者在管理员终端按需执行，见 `runtime-pitfalls.md` §20 |
+| CR-189 | **2026-12-11 已修**：① 其实已由工作区的 `DeviceImageService.MarkFailure` 覆盖（失败即 `Log.Warn`）；② `DeviceImageDownloadResult` 增加 `DeviceImageFailureKind`（`None`/`InvalidPath`/`InsecureSource`/`NotConfigured`/`Http`/`InsecureRedirect`/`TooLarge`/`NotImage`/`Timeout`/`Cancelled`/`Network`/`Other`），两源都失败时按源顺序取第一个非取消的种类，判断分支不再匹配中文串；`http://` 源原来被并进「地址非法」，现单列 `InsecureSource`。回归见 `DeviceImageDownloaderTests` N4/N5/N7/N9 |
+| CR-186 | **已由 PR #75 的华硕插件方案关闭**：耳机轮询改为每轮只发 1 条 POWER 查询，符合 `safety.md` §3 的单轮写入预算；本地重复的 `AsusRog` 插件已在合并时删除，配置与历史前缀迁移到 `Asus`。代价是充电状态不再额外发第二条查询读取。 |

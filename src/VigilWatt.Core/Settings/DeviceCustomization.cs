@@ -3,45 +3,18 @@ using VigilWatt.Core.Models;
 namespace VigilWatt.Core.Settings;
 
 /// <summary>
-/// 功 能： 保存单台设备的名称、图标与各状态的数字颜色覆盖值。
+/// 功 能： 保存单台设备的名称、内置图标与自定义图片图标。
 /// 2026/10/18 12:19:45 20211
-/// 颜色为 null 表示跟随全局状态色；四档与 UiPalette.BatteryLevel 的阈值保持一致（≤20 低 / ≤50 中）。
 /// </summary>
 public sealed class DeviceCustomization
 {
     public string? Name { get; set; }
     public DeviceKind? IconKind { get; set; }
 
-    /// <summary>正常电量（>50%）的数字颜色，"#RRGGBB"。</summary>
-    public string? ColorNormal { get; set; }
-
-    /// <summary>中间电量（≤50%）的数字颜色。</summary>
-    public string? ColorMid { get; set; }
-
-    /// <summary>低电量（≤20%）的数字颜色。</summary>
-    public string? ColorLow { get; set; }
-
-    /// <summary>充电中的数字颜色。</summary>
-    public string? ColorCharging { get; set; }
-
     /// <summary>自定义图标图片的文件名（存在 AppPaths.RootDir\icons），设了就盖掉内置图标。</summary>
     public string? IconImage { get; set; }
 
-    public bool HasColor =>
-        ColorNormal != null || ColorMid != null || ColorLow != null || ColorCharging != null;
-
-    public bool IsEmpty => string.IsNullOrWhiteSpace(Name) && IconKind == null && !HasColor && IconImage == null && string.IsNullOrWhiteSpace(ImageKey);
-
-    /// <summary>当前状态该用哪一档颜色（十六进制串，null 表示没覆盖）；没设的档位回落到 <see cref="ColorNormal"/>。</summary>
-    public string? ColorFor(int? percent, bool charging)
-    {
-        string? specific = charging ? ColorCharging
-            : percent is null ? null
-            : percent <= 20 ? ColorLow
-            : percent <= 50 ? ColorMid
-            : null;
-        return specific ?? ColorNormal;
-    }
+    public bool IsEmpty => string.IsNullOrWhiteSpace(Name) && IconKind == null && IconImage == null && string.IsNullOrWhiteSpace(ImageKey);
     /// <summary>产品图配色 key（如 <c>color-pink-side</c>）；null = 用清单默认色。</summary>
     public string? ImageKey { get; set; }
     /// <summary>改名前的设备原名：离线墓碑不带身份，只能靠它匹配产品图（device-images.md §4）。</summary>

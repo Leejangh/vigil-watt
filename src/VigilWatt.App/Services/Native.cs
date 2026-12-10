@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace VigilWatt.App.Services;
 /// <summary>
@@ -9,6 +10,7 @@ namespace VigilWatt.App.Services;
 internal static class Native
 {
     public delegate IntPtr WndProcDele(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+    public delegate bool EnumChildProc(IntPtr hwnd, IntPtr lParam);
 
     public const int GWL_EXSTYLE = -20;
     public const int GWLP_WNDPROC = -4;
@@ -198,6 +200,23 @@ internal static class Native
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr childAfter, string? className, string? windowName);
+
+    /// <summary>枚举任务栏的子窗口（含后代）：贴片要避开其它软件在任务栏上占用的位置。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool EnumChildWindows(IntPtr hwndParent, EnumChildProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr hwnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int GetClassNameW(IntPtr hwnd, StringBuilder className, int maxCount);
+
+    public static string ClassNameOf(IntPtr hwnd)
+    {
+        var buffer = new StringBuilder(256);
+        int length = GetClassNameW(hwnd, buffer, buffer.Capacity);
+        return length > 0 ? buffer.ToString(0, length) : string.Empty;
+    }
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
@@ -398,6 +417,16 @@ internal static class Native
 
     [DllImport("user32.dll")]
     public static extern int GetSystemMetrics(int nIndex);
+
+    /// <summary>MDT_EFFECTIVE_DPI：按用户当前缩放比例返回（不是出厂的原始 DPI）。</summary>
+    public const int MDT_EFFECTIVE_DPI = 0;
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr MonitorFromPoint(POINT point, uint flags);
+
+    /// <summary>shcore 的按屏 DPI。老系统上这个 DLL 可能没有，调用方按失败处理（回落 100%）。</summary>
+    [DllImport("shcore.dll")]
+    public static extern int GetDpiForMonitor(IntPtr hMonitor, int dpiType, out uint dpiX, out uint dpiY);
 
     [DllImport("user32.dll")]
     public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
@@ -614,7 +643,13 @@ internal static class Native
 
     /// <summary>贴片清扫残留窗口时要排除别的进程（Debug 版与安装版同时跑不能互相杀）。</summary>
     [DllImport("user32.dll")]
-    public static extern uint GetWindowThreadProcessId(IntPtr hwnd, IntPtr processId);
+    public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+    public static uint ProcessIdOf(IntPtr hwnd)
+    {
+        GetWindowThreadProcessId(hwnd, out uint pid);
+        return pid;
+    }
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool DestroyWindow(IntPtr hwnd);

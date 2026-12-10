@@ -271,7 +271,7 @@ public static class AudioAutoSwitch
     {
         try
         {
-            string plugin = _pluginName.Length > 0 ? _pluginName : "AsusRog";
+            string plugin = _pluginName.Length > 0 ? _pluginName : "Asus";
             App.Services.Manager.RequestPollAsync(plugin);
         }
         catch (Exception ex)

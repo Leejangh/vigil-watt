@@ -3,7 +3,6 @@ using VigilWatt.Core.Ble;
 using VigilWatt.Core.Hid;
 using VigilWatt.Core.Models;
 using VigilWatt.Core.Plugins;
-using VigilWatt.Core.Plugins.Asus;
 using VigilWatt.Core.Power;
 using VigilWatt.Core.Settings;
 using VigilWatt.Core.Storage;
@@ -39,6 +38,8 @@ public sealed class DeviceManager : IDisposable
     private readonly DeviceClaimRegistry _claims = new();
     private readonly ConcurrentDictionary<string, DeviceStatus> _devices = new();
     private readonly ConcurrentDictionary<string, RemainingTimeEstimateResult> _remainingTimeEstimates = new();
+    /// <summary>估算缓存键 =（历史版本, 电量）。两者都没变就没有新信息，不必重扫 90 天（CR-79）。</summary>
+    private readonly ConcurrentDictionary<string, (long Version, int Percent)> _estimateKeys = new();
 
     /// <summary>每台设备"是否已就低电量提醒过"。电量回到阈值之上（或充电）就复位，下次跌破再提醒一次；
     /// 设备条目被移除时也一并清掉（见 <see cref="ExpireTombstones"/> / <see cref="DropDevicesOf"/>，CR-23）。</summary>
@@ -256,6 +257,7 @@ public sealed class DeviceManager : IDisposable
         _pollTimer?.Dispose();
         _sampleTimer?.Dispose();
         _discoveryTimer?.Dispose();
+        _cleanupTimer?.Dispose();   // 漏了它：每次 ApplySettings 都新建一个，旧的等 GC 终结前还会照跑
         // 首扫尽快跑（探测已是并行/短路，不再需要 2 秒缓冲）
         _pollTimer = new Timer(_ => _ = RequestPollAsync(), null,
             TimeSpan.FromMilliseconds(300), TimeSpan.FromMinutes(1));
@@ -297,6 +299,7 @@ public sealed class DeviceManager : IDisposable
         if (_devices.TryRemove(SystemBatteryWatcher.DeviceId, out _))
         {
             _remainingTimeEstimates.TryRemove(SystemBatteryWatcher.DeviceId, out _);
+            _estimateKeys.TryRemove(SystemBatteryWatcher.DeviceId, out _);
             _tombstoneIds.TryRemove(SystemBatteryWatcher.DeviceId, out _);
             _lowBatteryNotified.TryRemove(SystemBatteryWatcher.DeviceId, out _);
             Log.Info("已关闭本机电量监控，移除系统电量条目");
@@ -458,6 +461,7 @@ public sealed class DeviceManager : IDisposable
     {
         _devices.TryRemove(id, out _);
         _remainingTimeEstimates.TryRemove(id, out _);
+        _estimateKeys.TryRemove(id, out _);
         _tombstoneIds.TryRemove(id, out _);
         _lowBatteryNotified.TryRemove(id, out _);
     }
@@ -574,7 +578,6 @@ public sealed class DeviceManager : IDisposable
         try
         {
             var hidDevices = HidDeviceScanner.Scan();
-            PrepareAsusHandover(hidDevices);
 
             // 先对所有启用的插件做"消失检测"（零写入）。不进 15 秒节拍的插件（罗技/北通/AULA/GANSS）
             // 本来要等 60 秒主轮询才拆会话，拔掉后条目一直显示在线。
@@ -625,9 +628,6 @@ public sealed class DeviceManager : IDisposable
         try
         {
             var hidDevices = HidDeviceScanner.Scan();
-            if (onlyPlugin == null || onlyPlugin.Equals("AsusRog", StringComparison.OrdinalIgnoreCase)
-                || onlyPlugin.Equals("Asus", StringComparison.OrdinalIgnoreCase))
-                PrepareAsusHandover(hidDevices);
 
             var attachTasks = new List<Task<(IBatteryPlugin Plugin, IReadOnlyList<DeviceStatus> Claimed)>>();
             foreach (var plugin in _plugins)
@@ -686,25 +686,6 @@ public sealed class DeviceManager : IDisposable
         catch (Exception ex)
         {
             Log.Error("轮询周期异常", ex);
-        }
-    }
-
-    // 必须在并行认领前让旧耳机插件接管，且不触碰华硕键盘。
-    private void PrepareAsusHandover(IReadOnlyList<HidDeviceInfo> hidDevices)
-    {
-        if (IsPluginEnabledByName("AsusRog", defaultOn: false))
-        {
-            foreach (var asus in _plugins.OfType<AsusPlugin>())
-                foreach (var status in asus.ReleaseLegacyHeadsets(hidDevices))
-                    Upsert(status);
-            return;
-        }
-
-        foreach (var legacy in _plugins.Where(p => p.Name.Equals("AsusRog", StringComparison.OrdinalIgnoreCase)))
-        {
-            legacy.Detach();
-            _claims.ReleaseAll(legacy.Name);
-            DropDevicesOf(legacy.Name);
         }
     }
 
@@ -784,17 +765,16 @@ public sealed class DeviceManager : IDisposable
         var status = _devices.GetOrAdd(incoming.Id, snapshot);
         bool isNew = ReferenceEquals(status, snapshot);
 
-        // 新设备立即通知 UI（watcher/插件首轮上报不等下一分钟轮询）
+        // 新设备先通知列表；DeviceUpdated 由下面的 changed 分支统一发，避免重复。
         if (isNew)
-        {
             DevicesChanged?.Invoke();
-            DeviceUpdated?.Invoke(status);
-        }
 
         int? previousPercent = isNew ? null : status.BatteryPercent;
         var previousKind = status.Kind;
 
-        bool changed = DeviceChangeDetector.HasChanged(status, snapshot);
+        // isNew 必须算变化：首轮 status 与 snapshot 是同一个对象，HasChanged 恒假，
+        // 否则新设备的第一条采样永远不写，24 小时统计/剩余时间都看不到它。
+        bool changed = isNew || DeviceChangeDetector.HasChanged(status, snapshot);
         // 指针遥测只影响 UI 刷新，**不参与** changed：否则 DPI 一变就写出一条电量采样
         bool pointerChanged = DeviceChangeDetector.HasPointerChanged(status, snapshot);
         // 连接方式同理：插拔线只该刷新徽标，不该写采样
@@ -860,6 +840,7 @@ public sealed class DeviceManager : IDisposable
         {
             _tombstoneIds.TryRemove(ble.Id, out _);
             _remainingTimeEstimates.TryRemove(ble.Id, out _);
+            _estimateKeys.TryRemove(ble.Id, out _);
             _lowBatteryNotified.TryRemove(ble.Id, out _);
             Log.Info($"蓝牙双通道合并: {incoming.DisplayName}（丢弃 LE 端点）");
             DevicesChanged?.Invoke();
@@ -881,23 +862,42 @@ public sealed class DeviceManager : IDisposable
     {
         try
         {
+            // 开关只管过显示，后台照样每台每分钟扫一遍 90 天历史；关掉就必须一次都不查（CR-79）
+            if (!_settings.RemainingTimeEstimateEnabled)
+            {
+                _estimateKeys.TryRemove(device.Id, out _);   // 重新打开时立刻重算，不留旧值
+                return;
+            }
+
+            // 先判后查：墓碑与无读数设备查了也是 MissingReading
+            if (device.BatteryPercent is not { } percent)
+            {
+                _estimateKeys.TryRemove(device.Id, out _);
+                PublishEstimate(device, new(null, RemainingTimeUnavailableReason.MissingReading), notify);
+                return;
+            }
+
+            var key = (_history.VersionOf(device.Id), percent);
+            if (_estimateKeys.TryGetValue(device.Id, out var priorKey) && priorKey == key) return;
+            _estimateKeys[device.Id] = key;
+
             var now = DateTimeOffset.UtcNow;
-            var samples = _history.Query(device.Id, now - RemainingTimeEstimator.Window, now);
-            var result = device.BatteryPercent is { } percent
-                ? RemainingTimeEstimator.Evaluate(samples, percent, now)
-                : new(null, RemainingTimeUnavailableReason.MissingReading);
-            bool changed = !_remainingTimeEstimates.TryGetValue(device.Id, out var prior) || prior != result;
-            _remainingTimeEstimates[device.Id] = result;
-            if (notify && changed) DeviceUpdated?.Invoke(device);
+            var scan = _history.ScanDischarge(device.Id, now - RemainingTimeEstimator.Window, now);
+            PublishEstimate(device, RemainingTimeEstimator.Evaluate(scan, percent), notify);
         }
         catch (Exception ex)
         {
             Log.Error($"剩余时间估算失败: {device.DisplayName}", ex);
-            var failure = new RemainingTimeEstimateResult(null, RemainingTimeUnavailableReason.InvalidHistory);
-            bool changed = !_remainingTimeEstimates.TryGetValue(device.Id, out var prior) || prior != failure;
-            _remainingTimeEstimates[device.Id] = failure;
-            if (notify && changed) DeviceUpdated?.Invoke(device);
+            PublishEstimate(device, new(null, RemainingTimeUnavailableReason.InvalidHistory), notify);
         }
+    }
+
+    /// <summary>写入估算结果；结果变了才通知 UI（同一轮 N 台设备各发一次会把界面刷爆）。</summary>
+    private void PublishEstimate(DeviceStatus device, RemainingTimeEstimateResult result, bool notify)
+    {
+        bool changed = !_remainingTimeEstimates.TryGetValue(device.Id, out var prior) || prior != result;
+        _remainingTimeEstimates[device.Id] = result;
+        if (notify && changed) DeviceUpdated?.Invoke(device);
     }
 
     /// <summary>低电量提醒的骤降保护阈值（百分点）：降幅超过它先暂缓提醒，等下次读数确认。</summary>

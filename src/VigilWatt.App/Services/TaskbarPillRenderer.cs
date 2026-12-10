@@ -206,12 +206,10 @@ public static class TaskbarPillRenderer
         IReadOnlyDictionary<string, DeviceCustomization>? customizations = null)
     {
         var charging = DeviceStatusFormatter.IsCharging(d.Charging);
-        // 单台设备的颜色覆盖优先；没设过才回落到状态色（充电蓝 / ≤20 红 / ≤50 琥珀 / 绿）
+        // 状态色（充电蓝 / ≤20 红 / ≤50 琥珀 / 绿）
         DeviceCustomization? custom = null;
         customizations?.TryGetValue(d.Id, out custom);
-        var state = UiPalette.ToDrawing(
-            UiPalette.Custom(custom, d.BatteryPercent, charging)
-            ?? UiPalette.BatteryLevel(d.BatteryPercent, charging));
+        var state = UiPalette.ToDrawing(UiPalette.BatteryLevel(d.BatteryPercent, charging));
 
         float iconBox = (float)(IconBox * scale);
         var box = new Gdi.RectangleF(x, (heightPx - iconBox) / 2f, iconBox, iconBox);
@@ -220,7 +218,7 @@ public static class TaskbarPillRenderer
         if (customIcon != null)
             DrawImageContained(g, customIcon, box);
         else
-            DeviceIconFactory.DrawGlyph(g, d.Kind, skin.IconStroke, box, scale);
+            DeviceIconFactory.DrawGlyph(g, d.Kind, skin.IconStroke, box);
         x += iconBox + (float)(IconTextGap * scale);
 
         if (charging)

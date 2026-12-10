@@ -2,6 +2,7 @@ using VigilWatt.App.Services;
 using VigilWatt.Core.Models;
 using VigilWatt.Core.Settings;
 using VigilWatt.Core.Utils;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -71,6 +72,7 @@ public sealed partial class WidgetWindow : Window
     public WidgetWindow()
     {
         InitializeComponent();
+        _refreshHandler = RefreshQueued;
 
         Title = "VigilWatt 小组件";
         AppWindow.Title = Title;
@@ -142,6 +144,7 @@ public sealed partial class WidgetWindow : Window
     private void OnThemeChanged(FrameworkElement sender, object args) => RefreshContent();
 
     private int _refreshQueued;
+    private readonly DispatcherQueueHandler _refreshHandler;
 
     /// <summary>上一次真正画出来的内容指纹：相同就整块跳过，不重建元素树（心跳补推每 30 秒来一次）。</summary>
     private string? _lastSignature;
@@ -160,11 +163,14 @@ public sealed partial class WidgetWindow : Window
     private void RequestRefresh()
     {
         if (Interlocked.Exchange(ref _refreshQueued, 1) == 1) return;
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            Interlocked.Exchange(ref _refreshQueued, 0);   // 先复位再刷新：刷新期间来的请求不会被吞掉
-            RefreshContent();
-        });
+        if (!DispatcherQueue.TryEnqueue(_refreshHandler))
+            Interlocked.Exchange(ref _refreshQueued, 0);
+    }
+
+    private void RefreshQueued()
+    {
+        Interlocked.Exchange(ref _refreshQueued, 0);   // 先复位再刷新：刷新期间来的请求不会被吞掉
+        RefreshContent();
     }
 
     private void OnClosed(object sender, WindowEventArgs args)
@@ -301,11 +307,7 @@ public sealed partial class WidgetWindow : Window
               .Append(',').Append((int)d.Charging)
               .Append(',').Append(d.BatteryPercent?.ToString() ?? "-")
               .Append(',').Append(PointerTelemetryFormatter.Summary(d, now) ?? "-")
-              .Append(',').Append(custom?.IconImage)
-              .Append(',').Append(custom?.ColorNormal)
-              .Append(',').Append(custom?.ColorMid)
-              .Append(',').Append(custom?.ColorLow)
-              .Append(',').Append(custom?.ColorCharging);
+               .Append(',').Append(custom?.IconImage);
         }
         return sb.ToString();
     }
@@ -384,8 +386,8 @@ public sealed partial class WidgetWindow : Window
     {
         var percent = d.BatteryPercent;
         var charging = DeviceStatusFormatter.IsCharging(d.Charging);
-        // 进度条与百分比数字共用这一个色：设备自定义色优先，没设过才按状态（>50% 绿 / ≤50% 琥珀 / ≤20% 红 / 充电蓝）
-        var stateColor = UiPalette.Custom(custom, percent, charging) ?? UiPalette.BatteryLevel(percent, charging);
+        // 进度条与百分比数字共用这一个色：按状态（>50% 绿 / ≤50% 琥珀 / ≤20% 红 / 充电蓝）
+        var stateColor = UiPalette.BatteryLevel(percent, charging);
 
         var row = new StackPanel { Spacing = RowInnerGap, Width = width };
 

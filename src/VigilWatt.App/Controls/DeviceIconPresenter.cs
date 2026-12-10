@@ -57,7 +57,9 @@ public sealed class DeviceIconPresenter : ContentControl
     private static void OnIconChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         => ((DeviceIconPresenter)d).Rebuild();
 
-    private void Rebuild() => Content = IconImage is { } image ? ImageFor(image) : DeviceIconFactory.Scaled(Kind, IconColor, 22);
+    private void Rebuild() => Content = IconImage is { } image
+        ? ImageFor(image)
+        : DeviceIconFactory.Scaled(Kind, IconColor, 28);
 
-    private static Image ImageFor(ImageSource source) => new() { Source = source, Width = 22, Height = 22, Stretch = Stretch.Uniform };
+    private static Image ImageFor(ImageSource source) => new() { Source = source, Width = 28, Height = 28, Stretch = Stretch.Uniform };
 }

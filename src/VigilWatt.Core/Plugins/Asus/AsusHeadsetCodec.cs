@@ -37,9 +37,6 @@ public static class AsusHeadsetCodec
         && info.InputReportLength == ReportLength && info.OutputReportLength == ReportLength
         && info.OutputReportId == ReportId;
 
-    public static bool UseUpstreamHeadset(HidDeviceInfo info, bool legacyEnabled) =>
-        !legacyEnabled && IsHeadsetInterface(info);
-
     public static byte[] BuildRead(byte command, byte sub1 = 0, byte sub2 = 0)
     {
         var frame = new byte[ReportLength];
